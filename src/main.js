@@ -7,6 +7,7 @@ import './style.css';
 import { HUES, FIB, SPECTRUM, clamp, wrap, scoreFor, createState, gateAt, gateColor, step } from './game.js';
 import { Renderer } from './renderer.js';
 import { Soundscape } from './audio.js';
+import { CLASSIC_SPECTRUM, ClassicRenderer, createClassicState, cycleClassicHue, stepClassic } from './classic.js';
 
 const $ = (id) => document.getElementById(id);
 const renderer = new Renderer($('void-canvas'));
@@ -19,6 +20,11 @@ const archiveStatus = $('archive-status');
 const retrySave = $('retry-save');
 const steerButtons = { In: $('inward'), Out: $('outward') };
 const soundButton = $('sound');
+const modeButton = $('mode');
+const classicRenderer = new ClassicRenderer($('void-canvas'));
+let classic = createClassicState();
+/** 'orbit' is the laser-gate game; 'classic' is the original Fibonacci bloom sandbox. */
+let mode = 'orbit';
 const sound = new Soundscape();
 /** Soulshard insights shown after a lost run. */
 const INSIGHTS = [
@@ -185,6 +191,27 @@ function cycleHue(direction) {
     state.playerColor = wrap(state.playerColor + direction, SPECTRUM.length);
 }
 
+/** Switch between the laser-gate game and classic mode. */
+function toggleMode() {
+    if (phase === 'running') setPhase('paused');
+    releaseInputs();
+    mode = mode === 'orbit' ? 'classic' : 'orbit';
+    document.body.dataset.mode = mode;
+    modeButton.setAttribute('aria-pressed', String(mode === 'classic'));
+    modeButton.querySelector('strong').textContent = mode === 'classic' ? 'Classic' : 'Orbit';
+    shownMatrixColor = undefined;
+    shownPlayerColor = undefined;
+    if (mode === 'classic') {
+        classic = createClassicState();
+        classicRenderer.reset();
+        setText('flight-state', 'CLASSIC MODE');
+        setText('flight-message', 'Hold Space to rise. Ride the dashed horizon in the matrix hue. Try D/F decay.');
+        setText('insight', '');
+    } else {
+        setPhase(phase);
+    }
+}
+
 function toggleSound() {
     sound.setMuted(!sound.muted);
     soundButton.setAttribute('aria-pressed', String(!sound.muted));
@@ -194,8 +221,9 @@ function toggleSound() {
 launchButton.addEventListener('click', toggleRun);
 retrySave.addEventListener('click', savePendingRuns);
 soundButton.addEventListener('click', toggleSound);
+modeButton.addEventListener('click', toggleMode);
 pilotName.addEventListener('input', () => { pilotName.dataset.edited = 'true'; });
-$('hue').addEventListener('click', () => cycleHue(1));
+$('hue').addEventListener('click', () => (mode === 'classic' ? cycleClassicHue(classic, 'player', 1) : cycleHue(1)));
 $('open-records').addEventListener('click', () => {
     resumeAfterDialog = phase === 'running';
     if (resumeAfterDialog) setPhase('paused');
@@ -232,6 +260,14 @@ window.addEventListener('keydown', (event) => {
         toggleSound();
         return;
     }
+    if (key === 'c' && !event.repeat) {
+        toggleMode();
+        return;
+    }
+    if (mode === 'classic') {
+        handleClassicKey(event, key);
+        return;
+    }
     const button = event.target.closest?.('button');
     if (event.code === 'Space' || event.code === 'Enter') {
         if (button === steerButtons.In || button === steerButtons.Out) {
@@ -253,6 +289,45 @@ window.addEventListener('keydown', (event) => {
     const tuning = MATRIX_KEYS[key];
     if (tuning) state.matrix[tuning[0]] = clamp(state.matrix[tuning[0]] + tuning[1] * 0.03, 0, 1);
 });
+/** Classic mode keys: Space/↑ thrust, ←/→ serpent hue, Z/X matrix hue, A/S Q/W E/R D/F tuning. */
+function handleClassicKey(event, key) {
+    if (event.target.closest?.('button') && (event.code === 'Space' || event.code === 'Enter')) return;
+    if (['Space', 'ArrowUp'].includes(event.code)) {
+        event.preventDefault();
+        held.set(event.code, 'Out');
+    }
+    if (['ArrowLeft', 'ArrowRight'].includes(event.code)) {
+        event.preventDefault();
+        if (!event.repeat) cycleClassicHue(classic, 'player', event.code === 'ArrowLeft' ? -1 : 1);
+    }
+    if (!event.repeat && (key === 'z' || key === 'x')) cycleClassicHue(classic, 'matrix', key === 'x' ? 1 : -1);
+    const tuning = MATRIX_KEYS[key];
+    if (tuning) classic.matrix[tuning[0]] = clamp(classic.matrix[tuning[0]] + tuning[1] * 0.03, 0, 1);
+}
+
+/** One classic-mode frame: simulate, draw, and update the HUD. */
+function classicFrame(dt, thrust) {
+    stepClassic(classic, dt, thrust, classicRenderer.size());
+    classicRenderer.draw(classic, dt);
+    const { matrix, player } = classic;
+    if (shownMatrixColor !== matrix.colorIndex) {
+        shownMatrixColor = matrix.colorIndex;
+        const color = `hsl(${CLASSIC_SPECTRUM[matrix.colorIndex]}, 70%, 76%)`;
+        document.documentElement.style.setProperty('--color-hydrogen', color);
+        document.documentElement.style.setProperty('--neon-green', color);
+    }
+    if (shownPlayerColor !== player.colorIndex) {
+        shownPlayerColor = player.colorIndex;
+        document.documentElement.style.setProperty('--serpent', `hsl(${CLASSIC_SPECTRUM[player.colorIndex]}, 85%, 62%)`);
+        setText('soul-color', `${CLASSIC_SPECTRUM[player.colorIndex]}°`);
+    }
+    $('coherence').value = player.coherence;
+    setText('gravity', `${classic.gravity.toFixed(2)} G`);
+    setText('guidance', classic.synced
+        ? 'In sync with the horizon'
+        : player.colorIndex !== matrix.colorIndex ? 'Hue out of sync · ← / →' : 'Orbit out of sync · hold Space');
+}
+
 window.addEventListener('keyup', (event) => held.delete(event.code));
 window.addEventListener('blur', releaseInputs);
 document.addEventListener('visibilitychange', () => {
@@ -269,6 +344,12 @@ function frame(now) {
         shownSteer = steer;
         steerButtons.In.setAttribute('aria-pressed', String(steer < 0));
         steerButtons.Out.setAttribute('aria-pressed', String(steer > 0));
+    }
+
+    if (mode === 'classic') {
+        classicFrame(dt, steer > 0);
+        requestAnimationFrame(frame);
+        return;
     }
 
     if (phase === 'running') {

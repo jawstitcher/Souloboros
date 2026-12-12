@@ -426,3 +426,20 @@ dialog input:invalid {
 .insight:empty {
     display: none;
 }
+
+/* Classic mode: hide the laser-game-only controls. */
+.classic-only {
+    display: none;
+}
+body[data-mode='classic'] .classic-only {
+    display: inline;
+}
+body[data-mode='classic'] #launch,
+body[data-mode='classic'] #inward,
+body[data-mode='classic'] #save-status,
+body[data-mode='classic'] #retry-save {
+    display: none;
+}
+body[data-mode='classic'] .control-grid {
+    grid-template-columns: repeat(2, minmax(64px, 1fr));
+}

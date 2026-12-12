@@ -2,7 +2,7 @@
 
 An orbital game from The Antilab: guide the serpent around the Naga eye, stay between the two rings, and fly through the laser gates: each gate is a laser bar across one half of the lane (alternating outer and inner), and you have to hit it. Each gate burns in a colour (blue, red, yellow, green, then random) and the serpent has to match it to pass.
 
-Controls: Space / ↑ outward, ↓ inward, ← / → switch soul colour, P pause, M sound, A/S Q/W E/R D/F matrix tuning.
+Controls: Space / ↑ outward, ↓ inward, ← / → switch soul colour, P pause, M sound, C classic mode (Z/X matrix hue there), A/S Q/W E/R D/F matrix tuning.
 
 ## Develop
 
@@ -21,6 +21,7 @@ npm run build   # production build to dist/ (what Netlify publishes)
 - `src/serpent.js` – the laser serpent and its light trail
 - `src/eye.js` – the Naga eye (tracks the serpent, blinks, glows in the next gate's colour)
 - `src/galaxy.js` – the Fibonacci spiral galaxy, re-rolled for every gate
+- `src/classic.js` – Classic mode: the original golden-angle bloom sandbox (press C)
 - `src/audio.js` – Web Audio soundscape (pulse, gate chime, crash)
 - `src/main.js` – DOM wiring, input, game loop, flight records
 - `src/style.css` – styles
