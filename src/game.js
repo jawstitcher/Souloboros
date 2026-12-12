@@ -83,16 +83,23 @@ export const serpentLength = (gates) => Math.min(1 + gates * 2, MAX_SEGMENTS);
 
 /**
  * Geometry of gate number `index`: the angle it sits at, the centre of its
- * open gap across the lane, and the half-width of that gap.
+ * laser bar across the lane, and the bar's half-length. Bars alternate
+ * between the outer half (even gates) and the inner half (odd gates).
  */
 export function gateAt(index) {
     const sector = Math.min(Math.floor(index / 3), 8);
     return {
         angle: START_ANGLE + 2.85 + 2.38 * index + 0.045 * Math.sin(index * 2.4),
         offset: (index % 2 === 0 ? 1 : -1) * (0.36 + sector * 0.012),
-        opening: 0.41 - sector * 0.015,
+        span: 0.41 - sector * 0.015,
     };
 }
+
+/** Extra lane width around a laser bar that still counts as a hit. */
+export const HIT_MARGIN = 0.04;
+
+/** Whether a serpent at lane `offset` hits `gate`'s laser bar. */
+export const hitsGate = (gate, offset) => Math.abs(offset - gate.offset) <= gate.span + HIT_MARGIN;
 
 /** Radius of the orbit's centre line and half-width of the lane at `theta`. */
 export function orbitAt(theta, time, matrix, level) {
@@ -105,8 +112,9 @@ export function orbitAt(theta, time, matrix, level) {
 /**
  * Advance the run by `dt` seconds. `steer` is -1 (inward), 0 or +1 (outward).
  * Sets `state.loss` to a message when the run ends: falling into the pupil,
- * drifting past the horizon, flying into a laser beam, or entering a gate's
- * gap in the wrong colour.
+ * drifting past the horizon, or, as the head crosses a gate, missing its
+ * laser bar or hitting it in the wrong colour. Hitting the bar in its own
+ * colour clears the gate.
  */
 export function step(state, dt, steer) {
     if (state.loss) return;
@@ -130,15 +138,17 @@ export function step(state, dt, steer) {
     const gate = gateAt(state.gates);
     if (state.offset <= -1) state.loss = 'The pupil pulled you in.';
     else if (state.offset >= 1) state.loss = 'You drifted beyond the horizon.';
-    else if (Math.abs(state.angle - gate.angle) <= 0.115 && Math.abs(state.offset - gate.offset) > gate.opening - 0.055) {
-        state.loss = 'You flew into the laser.';
-    } else if (Math.abs(state.angle - gate.angle) <= 0.115 && state.playerColor !== matrix.colorIndex) {
+    else if (state.angle >= gate.angle) {
         const laser = SPECTRUM[matrix.colorIndex].name.toLowerCase();
-        const soul = SPECTRUM[state.playerColor].name.toLowerCase();
-        state.loss = `The ${laser} gate burned your ${soul} soul.`;
-    } else if (state.angle > gate.angle + 0.115) {
-        state.gates += 1;
-        state.level = Math.floor(state.gates / 3);
-        matrix.colorIndex = gateColor(state, state.gates);
+        if (!hitsGate(gate, state.offset)) {
+            state.loss = `You missed the ${laser} gate.`;
+        } else if (state.playerColor !== matrix.colorIndex) {
+            const soul = SPECTRUM[state.playerColor].name.toLowerCase();
+            state.loss = `The ${laser} gate burned your ${soul} soul.`;
+        } else {
+            state.gates += 1;
+            state.level = Math.floor(state.gates / 3);
+            matrix.colorIndex = gateColor(state, state.gates);
+        }
     }
 }

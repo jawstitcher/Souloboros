@@ -34,11 +34,19 @@ describe('gate colours', () => {
 });
 
 describe('laser gate rules', () => {
-    it('passes a gate when the serpent matches its colour', () => {
+    it('clears a gate when the serpent hits the bar in its colour', () => {
         const state = createState(3);
         while (!state.loss && state.gates < 1) step(state, DT, steerTo(state));
         expect(state.loss).toBe('');
         expect(state.matrix.colorIndex).toBe(gateColor(state, 1));
+    });
+
+    it('ends the run when the serpent misses the laser bar', () => {
+        const state = createState(3);
+        // Gate 0's bar is on the outer half; hover on the inner half instead.
+        while (!state.loss) step(state, DT, state.offset > -0.45 ? -1 : 1);
+        expect(state.gates).toBe(0);
+        expect(state.loss).toBe('You missed the blue gate.');
     });
 
     it('burns the serpent that enters a gate in the wrong colour', () => {

@@ -1,6 +1,6 @@
 # Souloboros
 
-An orbital game from The Antilab: guide the serpent around the Naga eye, stay between the two rings, and weave through the laser gates. Each gate burns in a colour (blue, red, yellow, green, then random) and the serpent has to match it to pass.
+An orbital game from The Antilab: guide the serpent around the Naga eye, stay between the two rings, and fly through the laser gates: each gate is a laser bar across one half of the lane (alternating outer and inner), and you have to hit it. Each gate burns in a colour (blue, red, yellow, green, then random) and the serpent has to match it to pass.
 
 Controls: Space / ↑ outward, ↓ inward, ← / → switch soul colour, P pause, M sound, A/S Q/W E/R D/F matrix tuning.
 

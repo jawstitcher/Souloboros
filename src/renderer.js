@@ -37,6 +37,8 @@ export class Renderer {
             size: 0.003 + noise(i + 5) * 0.006,
         }));
         this.flared = false;
+        this.flash = null;
+        this.lastGates = 0;
         this.resize();
         new ResizeObserver(() => this.resize()).observe(canvas);
     }
@@ -203,19 +205,20 @@ export class Renderer {
     }
 
     /**
-     * Current gate and the one after it, as laser gates: emitters on both
-     * rims fire beams across the blocked part of the lane, leaving the gap
-     * open. Each gate burns in its own colour.
+     * Current gate and the one after it. Each gate is a laser bar across one
+     * half of the lane, in its own colour, with emitter nodes at both ends:
+     * the serpent has to fly through the bar.
      */
     drawGates(state, orbit, now) {
         const { ctx } = this;
         for (let index = state.gates + 1; index >= state.gates; index--) {
-            const { angle, offset, opening } = gateAt(index);
+            const { angle, offset, span } = gateAt(index);
             const { radius, lane } = orbit(angle);
             const hue = HUES[gateColor(state, index)];
             const current = index === state.gates;
             const at = (x) => radius + lane * x;
             const flicker = 0.85 + 0.15 * Math.sin(now * 37 + index * 5) * Math.sin(now * 23 + index);
+            const pulse = current ? 1 + 0.25 * Math.sin(now * 6) : 1;
             ctx.save();
             ctx.rotate(angle);
             ctx.globalAlpha = current ? 1 : 0.45;
@@ -223,48 +226,63 @@ export class Renderer {
             ctx.lineCap = 'round';
             ctx.shadowColor = `hsl(${hue}, 100%, 60%)`;
             ctx.shadowBlur = 24;
-
-            const beams = [[-1.08, offset - opening], [offset + opening, 1.08]];
-            for (const [from, to] of beams) {
-                if (to <= from) continue;
-                for (const [width, light, alpha] of [[0.07, 55, 0.22], [0.032, 60, 0.55], [0.011, 94, 1]]) {
-                    ctx.beginPath();
-                    ctx.moveTo(at(from), 0);
-                    ctx.lineTo(at(to), 0);
-                    ctx.lineWidth = width;
-                    ctx.strokeStyle = `hsla(${hue}, 100%, ${light}%, ${alpha * flicker})`;
-                    ctx.stroke();
-                }
+            for (const [width, light, alpha] of [[0.08, 55, 0.22], [0.036, 60, 0.55], [0.013, 94, 1]]) {
+                ctx.beginPath();
+                ctx.moveTo(at(offset - span), 0);
+                ctx.lineTo(at(offset + span), 0);
+                ctx.lineWidth = width * pulse;
+                ctx.strokeStyle = `hsla(${hue}, 100%, ${light}%, ${alpha * flicker})`;
+                ctx.stroke();
             }
-            // Open gap: a faint guide line so the passage reads clearly.
-            ctx.beginPath();
-            ctx.moveTo(at(offset - opening), 0);
-            ctx.lineTo(at(offset + opening), 0);
-            ctx.setLineDash([0.008, 0.016]);
-            ctx.lineWidth = 0.004;
-            ctx.strokeStyle = `hsla(${hue}, 90%, 75%, 0.35)`;
-            ctx.stroke();
-            ctx.setLineDash([]);
 
-            // Emitter nodes: on both rims and at both edges of the gap.
+            // Emitter nodes at both ends of the bar.
             ctx.globalCompositeOperation = 'source-over';
-            for (const x of [-1.08, offset - opening, offset + opening, 1.08]) {
-                const edge = Math.abs(x) > 1;
-                const s = edge ? 0.022 : 0.016;
+            for (const x of [offset - span, offset + span]) {
+                const s = 0.024;
                 ctx.save();
                 ctx.translate(at(x), 0);
                 ctx.rotate(Math.PI / 4);
-                ctx.shadowColor = `hsl(${hue}, 100%, 60%)`;
                 ctx.shadowBlur = 14;
-                ctx.fillStyle = edge ? '#16131f' : `hsl(${hue}, 100%, 88%)`;
+                ctx.fillStyle = '#16131f';
                 ctx.fillRect(-s / 2, -s / 2, s, s);
-                ctx.lineWidth = 0.004;
-                ctx.strokeStyle = `hsl(${hue}, 100%, 70%)`;
+                ctx.lineWidth = 0.005;
+                ctx.strokeStyle = `hsl(${hue}, 100%, 72%)`;
                 ctx.strokeRect(-s / 2, -s / 2, s, s);
                 ctx.restore();
             }
             ctx.restore();
         }
+        this.drawHitFlash(state, orbit, now);
+    }
+
+    /** Burst of light where the serpent last hit a gate. */
+    drawHitFlash(state, orbit, now) {
+        const { ctx } = this;
+        if (state.gates < this.lastGates) this.flash = null;
+        if (state.gates > this.lastGates) {
+            const { angle, offset } = gateAt(state.gates - 1);
+            this.flash = { angle, offset, hue: HUES[gateColor(state, state.gates - 1)], start: now };
+        }
+        this.lastGates = state.gates;
+        if (!this.flash) return;
+        const t = (now - this.flash.start) / 0.5;
+        if (t > 1) {
+            this.flash = null;
+            return;
+        }
+        const { radius, lane } = orbit(this.flash.angle);
+        const r = radius + lane * this.flash.offset;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.translate(Math.cos(this.flash.angle) * r, Math.sin(this.flash.angle) * r);
+        const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 0.04 + t * 0.22);
+        glow.addColorStop(0, `hsla(${this.flash.hue}, 100%, 85%, ${0.9 * (1 - t)})`);
+        glow.addColorStop(1, `hsla(${this.flash.hue}, 100%, 60%, 0)`);
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(0, 0, 0.04 + t * 0.22, 0, TAU);
+        ctx.fill();
+        ctx.restore();
     }
 
     /**

@@ -72,8 +72,8 @@ function setPhase(next) {
     phase = next;
     releaseInputs();
     const [label, button, message] = {
-        idle: ['AWAITING LAUNCH', 'Launch orbit', 'Stay between the two rings. Weave through the lit gaps.'],
-        running: ['IN ORBIT', 'Pause', 'Tap or briefly hold to move inward or outward.'],
+        idle: ['AWAITING LAUNCH', 'Launch orbit', 'Stay between the two rings. Fly through each laser gate in its colour.'],
+        running: ['IN ORBIT', 'Pause', 'Steer into the laser bar. Match its colour with ← / →.'],
         paused: ['ORBIT PAUSED', 'Resume orbit', 'Pick up where you left off.'],
         lost: ['ORBIT LOST', 'Fly again', state.loss],
     }[next];
@@ -312,10 +312,10 @@ function frame(now) {
     const side = gateAt(state.gates).offset > 0 ? 'outer' : 'inner';
     const targetName = SPECTRUM[target].name;
     setText('guidance', phase === 'idle'
-        ? `First gate: ${targetName.toLowerCase()} laser, outer gap`
+        ? `First gate: ${targetName.toLowerCase()} laser, outer half`
         : phase === 'lost'
             ? `${state.gates} gates cleared`
-            : `${Math.abs(state.offset) > 0.79 ? 'Horizon edge · ' : state.playerColor !== target ? `Switch to ${targetName} · ` : ''}Next gate: ${targetName.toLowerCase()} laser, ${side} gap`);
+            : `${Math.abs(state.offset) > 0.79 ? 'Horizon edge · ' : state.playerColor !== target ? `Switch to ${targetName} · ` : ''}Next gate: ${targetName.toLowerCase()} laser, ${side} half`);
     renderer.update(state, ambientTime, collapse);
     requestAnimationFrame(frame);
 }
