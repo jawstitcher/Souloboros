@@ -5,9 +5,10 @@
  * gates and the glowing serpent. Drawing works in "orbit units": the canvas
  * is scaled so 1 unit is about half the arena.
  */
-import { HUES, clamp, gateAt, gateColor, orbitAt, serpentLength } from './game.js';
+import { HUES, gateAt, gateColor, orbitAt } from './game.js';
 import { drawGalaxy, galaxyFor } from './galaxy.js';
 import { drawEye } from './eye.js';
+import { drawSerpent } from './serpent.js';
 import { noise } from './noise.js';
 
 const TAU = Math.PI * 2;
@@ -127,7 +128,7 @@ export class Renderer {
         if (!history.length || state.angle > history.at(-1).angle) history.push({ angle: state.angle, offset: state.offset });
         while (history.length > 2 && history[1].angle < state.angle - 1.95) history.shift();
 
-        this.drawSerpent(state, orbit, collapse);
+        drawSerpent(ctx, state, history, orbit, collapse);
         ctx.restore();
     }
 
@@ -283,84 +284,5 @@ export class Renderer {
         ctx.arc(0, 0, 0.04 + t * 0.22, 0, TAU);
         ctx.fill();
         ctx.restore();
-    }
-
-    /**
-     * The serpent: a glowing body that starts as a lone head and grows two
-     * segments per gate cleared.
-     */
-    drawSerpent(state, orbit, collapse) {
-        const { ctx, history } = this;
-        const hue = HUES[state.playerColor];
-        const segments = serpentLength(state.gates);
-        const points = [];
-        let cursor = history.length - 1;
-        for (let i = 0; i < segments; i++) {
-            const angle = state.angle - i * 0.064;
-            while (cursor > 0 && history[cursor].angle > angle) cursor--;
-            const a = history[cursor];
-            const b = history[cursor + 1];
-            const t = b ? clamp((angle - a.angle) / (b.angle - a.angle), 0, 1) : 0;
-            const offset = a.offset + ((b?.offset ?? a.offset) - a.offset) * t;
-            const { radius, lane } = orbit(angle);
-            const r = (radius + offset * lane) * (1 - collapse * Math.exp(-i * 0.12));
-            points.push([Math.cos(angle) * r, Math.sin(angle) * r]);
-        }
-
-        ctx.lineJoin = ctx.lineCap = 'round';
-        if (points.length > 1) {
-            ctx.beginPath();
-            ctx.moveTo(...points[0]);
-            points.slice(1).forEach((p) => ctx.lineTo(...p));
-            ctx.lineWidth = 0.058;
-            ctx.strokeStyle = hsla(hue, 48, 0.22);
-            ctx.stroke();
-            ctx.save();
-            ctx.shadowColor = `hsl(${hue}, 100%, 60%)`;
-            ctx.shadowBlur = 18;
-            ctx.lineWidth = 0.033;
-            ctx.strokeStyle = hsla(hue, 21);
-            ctx.stroke();
-            ctx.restore();
-            ctx.lineWidth = 0.008;
-            ctx.strokeStyle = hsla(hue, 75);
-            ctx.stroke();
-        }
-
-        for (let i = points.length - 1; i >= 0; i--) {
-            const [x, y] = points[i];
-            const s = i ? 0.022 - i * 0.00055 : 0.039;
-            // Heading: toward the previous segment, or along the orbit for a lone head.
-            const rotation = points.length > 1
-                ? Math.atan2((i > 0 ? points[i - 1] : points[1])[1] - y, (i > 0 ? points[i - 1] : points[1])[0] - x) + (i === 0 ? Math.PI : 0)
-                : state.angle + Math.PI / 2;
-            ctx.save();
-            ctx.translate(x, y);
-            ctx.rotate(rotation);
-            if (i === 0) {
-                ctx.shadowColor = `hsl(${hue}, 100%, 62%)`;
-                ctx.shadowBlur = 22;
-            }
-            ctx.beginPath();
-            ctx.moveTo(s * 1.38, 0);
-            ctx.lineTo(0, -s);
-            ctx.lineTo(-s, 0);
-            ctx.lineTo(0, s);
-            ctx.closePath();
-            ctx.fillStyle = hsla(hue, i ? (i % 2 ? 41 : 62) : 83);
-            ctx.fill();
-            ctx.shadowBlur = 0;
-            ctx.lineWidth = 0.003;
-            ctx.strokeStyle = hsla(hue, 87, 0.84);
-            ctx.stroke();
-            ctx.fillStyle = '#131222';
-            if (i === 0) {
-                ctx.fillRect(s * 0.26, -s * 0.49, 0.009, 0.009);
-                ctx.fillRect(s * 0.26, s * 0.27, 0.009, 0.009);
-            } else {
-                ctx.fillRect(-s * 0.18, -s * 0.23, s * 0.41, s * 0.46);
-            }
-            ctx.restore();
-        }
     }
 }

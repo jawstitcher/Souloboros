@@ -17,7 +17,8 @@ npm run build   # production build to dist/ (what Netlify publishes)
 
 - `index.html` – page shell, HUD and flight log dialog
 - `src/game.js` – pure game model and rules
-- `src/renderer.js` – canvas drawing: orbit, laser gates, serpent, motes
+- `src/renderer.js` – canvas drawing: orbit, laser gates, motes
+- `src/serpent.js` – the laser serpent and its light trail
 - `src/eye.js` – the Naga eye (tracks the serpent, blinks, glows in the next gate's colour)
 - `src/galaxy.js` – the Fibonacci spiral galaxy, re-rolled for every gate
 - `src/audio.js` – Web Audio soundscape (pulse, gate chime, crash)

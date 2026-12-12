@@ -105,17 +105,93 @@ export function drawEye(ctx, state, time, now, hue) {
     ctx.lineWidth = 0.009;
     ctx.strokeStyle = `hsla(${hue}, 90%, 72%, 0.8)`;
     ctx.stroke();
-    // Catchlight.
-    ctx.rotate(-0.5);
-    ctx.beginPath();
-    ctx.ellipse(-0.2, -0.27, 0.102, 0.025, 0, 0, TAU);
-    ctx.fillStyle = 'rgba(255, 240, 225, 0.47)';
-    ctx.fill();
     ctx.restore();
 
-    // Eyelid rim.
+    drawLens(ctx, almond, hue, now);
+
+    // Eyelid: a dark outer edge for depth, then the coloured rim.
     almond();
-    ctx.lineWidth = 0.013;
-    ctx.strokeStyle = `hsla(${hue}, 70%, 62%, 0.75)`;
+    ctx.lineWidth = 0.04;
+    ctx.strokeStyle = 'rgba(3, 2, 8, 0.85)';
     ctx.stroke();
+    ctx.lineWidth = 0.012;
+    ctx.strokeStyle = `hsla(${hue}, 70%, 62%, 0.8)`;
+    ctx.stroke();
+}
+
+/**
+ * The glassy cornea over the iris, drawn without the look offset so the
+ * reflections stay put while the pupil moves under them: a dark limbal
+ * ring, spherical shading, the upper lid's shadow, a window-shaped
+ * specular highlight with a sharp glint, and a coloured Fresnel rim.
+ */
+function drawLens(ctx, almond, hue, now) {
+    ctx.save();
+    almond();
+    ctx.clip();
+
+    // Limbal ring: the dark edge of the iris that makes eyes read as round.
+    ctx.beginPath();
+    ctx.arc(0, 0, 0.68, 0, TAU);
+    ctx.lineWidth = 0.09;
+    ctx.strokeStyle = 'rgba(2, 1, 6, 0.55)';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, 0.62, 0, TAU);
+    ctx.lineWidth = 0.006;
+    ctx.strokeStyle = `hsla(${hue}, 90%, 70%, 0.25)`;
+    ctx.stroke();
+
+    // Spherical shading: lit from the upper left, falling off to the rim.
+    const dome = ctx.createRadialGradient(-0.28, -0.3, 0.05, 0, 0, 1.25);
+    dome.addColorStop(0, 'rgba(255, 255, 255, 0.10)');
+    dome.addColorStop(0.45, 'rgba(0, 0, 0, 0)');
+    dome.addColorStop(1, 'rgba(0, 0, 0, 0.7)');
+    ctx.fillStyle = dome;
+    ctx.fillRect(-1.6, -0.8, 3.2, 1.6);
+
+    // Shadow cast by the upper lid.
+    const lid = ctx.createLinearGradient(0, -0.75, 0, -0.25);
+    lid.addColorStop(0, 'rgba(0, 0, 0, 0.65)');
+    lid.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = lid;
+    ctx.fillRect(-1.6, -0.8, 3.2, 0.6);
+
+    ctx.globalCompositeOperation = 'lighter';
+    // Window reflection: a soft curved pane, upper left.
+    ctx.save();
+    ctx.translate(-0.33, -0.36);
+    ctx.rotate(-0.42);
+    const pane = ctx.createLinearGradient(0, -0.07, 0, 0.07);
+    pane.addColorStop(0, 'rgba(255, 255, 255, 0.55)');
+    pane.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = pane;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 0.21, 0.065, 0, Math.PI, TAU);
+    ctx.ellipse(0, 0.01, 0.21, 0.03, 0, TAU, Math.PI, true);
+    ctx.fill();
+    ctx.restore();
+    // Sharp glint that breathes slightly.
+    const glint = 0.022 + 0.004 * Math.sin(now * 1.7);
+    const spark = ctx.createRadialGradient(-0.12, -0.44, 0, -0.12, -0.44, glint * 2.4);
+    spark.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+    spark.addColorStop(0.4, 'rgba(255, 255, 255, 0.5)');
+    spark.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = spark;
+    ctx.beginPath();
+    ctx.arc(-0.12, -0.44, glint * 2.4, 0, TAU);
+    ctx.fill();
+    // Faint bounce light, lower right, in the gate colour.
+    ctx.beginPath();
+    ctx.arc(0, 0, 0.5, 0.35, 1.05);
+    ctx.lineWidth = 0.018;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = `hsla(${hue}, 100%, 75%, 0.22)`;
+    ctx.stroke();
+    // Fresnel rim: the wet edge of the eye catching coloured light.
+    almond();
+    ctx.lineWidth = 0.05;
+    ctx.strokeStyle = `hsla(${hue}, 90%, 65%, 0.18)`;
+    ctx.stroke();
+    ctx.restore();
 }
