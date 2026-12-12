@@ -97,7 +97,7 @@ export class Renderer {
      * Draw one frame. `time` drives ambient motion; `collapse` (0..1) pulls
      * the serpent into the pupil after a loss.
      */
-    update(state, time, collapse = 0) {
+    update(state, time, collapse = 0, rhythm = null) {
         const { ctx, size, history } = this;
         if (!size) return;
         const now = performance.now() / 1000;
@@ -121,8 +121,9 @@ export class Renderer {
         this.drawMotes(state, dt);
         drawEye(ctx, state, time, now, this.eyeHue);
         this.drawOrbit(orbit, this.eyeHue);
+        if (rhythm) this.drawTargetRing(state, orbit, rhythm);
         this.drawPlayerRing(state, orbit, now);
-        this.drawGates(state, orbit, now);
+        if (!rhythm) this.drawGates(state, orbit, now);
 
         // Keep a short trail of (angle, offset) samples for the serpent body.
         if (history.length && (state.angle < history.at(-1).angle || state.time === 0)) history.length = 0;
@@ -135,11 +136,12 @@ export class Renderer {
 
     /** Swap in a new galaxy whenever the target gate changes, cross-fading from the old one. */
     updateGalaxy(state, hue, dt) {
-        const key = `${state.seed}:${state.gates}`;
+        const index = state.galaxyIndex ?? state.gates;
+        const key = `${state.seed}:${index}`;
         if (key !== this.galaxyKey) {
             this.galaxyKey = key;
             this.previousGalaxy = this.galaxy;
-            this.galaxy = galaxyFor(state.gates, hue, state.seed);
+            this.galaxy = galaxyFor(index, hue, state.seed);
             this.galaxyFade = this.previousGalaxy ? 0 : 1;
         }
         this.galaxyFade = Math.min(1, this.galaxyFade + dt * 1.6);
@@ -207,6 +209,39 @@ export class Renderer {
         ctx.lineWidth = 0.005;
         ctx.strokeStyle = `hsla(${hue}, 100%, 88%, ${0.85 * pulse})`;
         ctx.stroke();
+        ctx.restore();
+    }
+
+    /**
+     * Rhythm mode's target: a dashed horizon ring that moves with the music,
+     * thickening on each beat and flashing with the last judgement.
+     */
+    drawTargetRing(state, orbit, rhythm) {
+        const { ctx } = this;
+        const hue = HUES[state.matrix.colorIndex];
+        const flashHue = { perfect: 50, good: hue, miss: 355 }[rhythm.judgement] ?? hue;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.beginPath();
+        for (let i = 0; i <= 120; i++) {
+            const theta = (i * TAU) / 120;
+            const { radius, lane } = orbit(theta);
+            const r = radius + rhythm.target * lane;
+            if (i === 0) ctx.moveTo(Math.cos(theta) * r, Math.sin(theta) * r);
+            else ctx.lineTo(Math.cos(theta) * r, Math.sin(theta) * r);
+        }
+        ctx.closePath();
+        ctx.setLineDash([0.03, 0.02]);
+        ctx.lineDashOffset = -rhythm.beatPhase * 0.05;
+        ctx.lineWidth = 0.008 + 0.03 * rhythm.pulse;
+        ctx.strokeStyle = `hsla(${hue}, 100%, 75%, ${0.35 + 0.5 * rhythm.pulse})`;
+        ctx.stroke();
+        if (rhythm.flash > 0) {
+            ctx.setLineDash([]);
+            ctx.lineWidth = 0.05 * rhythm.flash;
+            ctx.strokeStyle = `hsla(${flashHue}, 100%, 65%, ${0.6 * rhythm.flash})`;
+            ctx.stroke();
+        }
         ctx.restore();
     }
 

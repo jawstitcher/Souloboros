@@ -44,7 +44,7 @@ function taperedStroke(ctx, points, style) {
 
 export function drawSerpent(ctx, state, history, orbit, collapse) {
     const hue = HUES[state.playerColor];
-    const segments = serpentLength(state.gates);
+    const segments = state.segments ?? serpentLength(state.gates);
     const firstAngle = history[0]?.angle ?? state.angle;
 
     // Light trail, sampled back along the recorded path.

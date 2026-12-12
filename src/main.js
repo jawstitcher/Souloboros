@@ -7,6 +7,7 @@ import './style.css';
 import { HUES, FIB, SPECTRUM, clamp, scoreFor, createState, gateAt, gateColor, step } from './game.js';
 import { Renderer } from './renderer.js';
 import { Soundscape } from './audio.js';
+import { RhythmMode } from './rhythm-mode.js';
 import { CLASSIC_SPECTRUM, ClassicRenderer, createClassicState, cycleClassicHue, stepClassic } from './classic.js';
 
 const $ = (id) => document.getElementById(id);
@@ -25,6 +26,14 @@ const classicRenderer = new ClassicRenderer($('void-canvas'));
 let classic = createClassicState();
 /** 'orbit' is the laser-gate game; 'classic' is the original Fibonacci bloom sandbox. */
 let mode = 'orbit';
+const MODES = ['orbit', 'rhythm', 'classic'];
+const MODE_NAMES = { orbit: 'Orbit', rhythm: 'Rhythm', classic: 'Classic' };
+const MODE_LABELS = {
+    orbit: ['Score', 'Personal best', 'Sector'],
+    rhythm: ['Score', 'Best streak', 'Multiplier'],
+    classic: ['Score', 'Personal best', 'Sector'],
+};
+let rhythm;
 const sound = new Soundscape();
 /** Soulshard insights shown after a lost run. */
 const INSIGHTS = [
@@ -188,17 +197,22 @@ function endRun() {
 }
 
 
-/** Switch between the laser-gate game and classic mode. */
+/** Cycle Orbit → Rhythm → Classic. Leaving a mode pauses or stops it. */
 function toggleMode() {
     if (phase === 'running') setPhase('paused');
+    if (mode === 'rhythm') rhythm.exit();
     releaseInputs();
-    mode = mode === 'orbit' ? 'classic' : 'orbit';
+    mode = MODES[(MODES.indexOf(mode) + 1) % MODES.length];
     document.body.dataset.mode = mode;
-    modeButton.setAttribute('aria-pressed', String(mode === 'classic'));
-    modeButton.querySelector('strong').textContent = mode === 'classic' ? 'Classic' : 'Orbit';
+    modeButton.setAttribute('aria-pressed', String(mode !== 'orbit'));
+    modeButton.querySelector('strong').textContent = MODE_NAMES[mode];
+    MODE_LABELS[mode].forEach((text, i) => setText(['score-label', 'best-label', 'sector-label'][i], text));
     shownMatrixColor = undefined;
     shownPlayerColor = undefined;
-    if (mode === 'classic') {
+    setText('insight', '');
+    if (mode === 'rhythm') {
+        rhythm.enter();
+    } else if (mode === 'classic') {
         classic = createClassicState();
         classicRenderer.reset();
         setText('flight-state', 'CLASSIC MODE');
@@ -211,11 +225,16 @@ function toggleMode() {
 
 function toggleSound() {
     sound.setMuted(!sound.muted);
+    rhythm.setMuted(sound.muted);
     soundButton.setAttribute('aria-pressed', String(!sound.muted));
     soundButton.querySelector('strong').textContent = sound.muted ? 'Sound off' : 'Sound on';
 }
 
-launchButton.addEventListener('click', toggleRun);
+launchButton.addEventListener('click', () => (mode === 'rhythm' ? rhythm.toggle() : toggleRun()));
+$('song-file').addEventListener('change', (event) => {
+    rhythm.loadFile(event.target.files[0]);
+    event.target.value = '';
+});
 retrySave.addEventListener('click', savePendingRuns);
 soundButton.addEventListener('click', toggleSound);
 modeButton.addEventListener('click', toggleMode);
@@ -250,6 +269,7 @@ for (const [direction, button] of Object.entries(steerButtons)) {
 arena.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return;
     if (mode === 'orbit' && phase !== 'running') toggleRun();
+    if (mode === 'rhythm' && !rhythm.running) rhythm.toggle();
     arena.setPointerCapture(event.pointerId);
     held.set(event.pointerId, 'Out');
 });
@@ -260,6 +280,10 @@ for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
 window.addEventListener('keydown', (event) => {
     if (recordsDialog.open || event.ctrlKey || event.metaKey || event.altKey) return;
     const key = event.key.toLowerCase();
+    if (mode === 'rhythm' && key === 'p' && !event.repeat) {
+        rhythm.toggle();
+        return;
+    }
     if (key === 'p' && !event.repeat && ['running', 'paused'].includes(phase)) {
         toggleRun();
         return;
@@ -274,6 +298,15 @@ window.addEventListener('keydown', (event) => {
     }
     if (mode === 'classic') {
         handleClassicKey(event, key);
+        return;
+    }
+    if (mode === 'rhythm') {
+        if (event.target.closest?.('button, label, input') && (event.code === 'Space' || event.code === 'Enter')) return;
+        if (['Space', 'ArrowUp'].includes(event.code)) {
+            event.preventDefault();
+            held.set(event.code, 'Out');
+            if (!event.repeat && !rhythm.running) rhythm.toggle();
+        }
         return;
     }
     const button = event.target.closest?.('button');
@@ -340,6 +373,7 @@ window.addEventListener('keyup', (event) => held.delete(event.code));
 window.addEventListener('blur', releaseInputs);
 document.addEventListener('visibilitychange', () => {
     releaseInputs();
+    if (document.hidden && mode === 'rhythm') rhythm.pause();
     if (document.hidden && phase === 'running') setPhase('paused');
 });
 
@@ -355,6 +389,19 @@ function frame(now) {
 
     if (mode === 'classic') {
         classicFrame(dt, steer > 0);
+        requestAnimationFrame(frame);
+        return;
+    }
+    if (mode === 'rhythm') {
+        const { state: rhythmState, time, visual } = rhythm.frame(dt, steer > 0);
+        const color = `hsl(${HUES[rhythmState.matrix.colorIndex]}, 70%, 76%)`;
+        if (shownMatrixColor !== color) {
+            shownMatrixColor = color;
+            document.documentElement.style.setProperty('--color-hydrogen', color);
+            document.documentElement.style.setProperty('--neon-green', color);
+        }
+        document.documentElement.style.setProperty('--ring-scale', (1 + rhythmState.offset * 0.07).toFixed(3));
+        renderer.update(rhythmState, time, 0, visual);
         requestAnimationFrame(frame);
         return;
     }
@@ -409,6 +456,7 @@ function frame(now) {
     requestAnimationFrame(frame);
 }
 
+rhythm = new RhythmMode({ renderer, setText, launchButton });
 setPhase('idle');
 loadRecords();
 requestAnimationFrame(frame);

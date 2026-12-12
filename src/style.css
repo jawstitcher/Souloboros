@@ -463,3 +463,37 @@ body[data-mode='classic'] #retry-save {
 body[data-mode='classic'] .control-grid button.classic-only {
     display: grid;
 }
+
+/* Rhythm mode: load-your-song button. */
+.rhythm-only {
+    display: none;
+}
+body[data-mode='rhythm'] .rhythm-only {
+    display: inline-flex;
+}
+.load-song {
+    align-items: center;
+    padding: 12px 14px;
+    border: 1px dashed var(--color-hydrogen);
+    color: var(--color-hydrogen);
+    font-size: 12px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.load-song:hover,
+.load-song:focus-within {
+    background: #1b1724;
+}
+.load-song input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+}
+body[data-mode='rhythm'] .flight-deck {
+    grid-template-columns: minmax(220px, 1fr) auto auto auto;
+}
+body[data-mode='rhythm'] #save-status,
+body[data-mode='rhythm'] #retry-save {
+    display: none;
+}
