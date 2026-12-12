@@ -1,6 +1,8 @@
 # Souloboros
 
-An orbital game from The Antilab: guide the serpent around the Naga eye, stay between the two rings, and weave through the gates.
+An orbital game from The Antilab: guide the serpent around the Naga eye, stay between the two rings, and weave through the laser gates. Each gate burns in a colour (blue, red, yellow, green, then random) and the serpent has to match it to pass.
+
+Controls: Space / ↑ outward, ↓ inward, ← / → switch soul colour, P pause, M sound, A/S Q/W E/R D/F matrix tuning.
 
 ## Develop
 
@@ -15,7 +17,10 @@ npm run build   # production build to dist/ (what Netlify publishes)
 
 - `index.html` – page shell, HUD and flight log dialog
 - `src/game.js` – pure game model and rules
-- `src/renderer.js` – canvas drawing
+- `src/renderer.js` – canvas drawing: orbit, laser gates, serpent, motes
+- `src/eye.js` – the Naga eye (tracks the serpent, blinks, glows in the next gate's colour)
+- `src/galaxy.js` – the Fibonacci spiral galaxy, re-rolled for every gate
+- `src/audio.js` – Web Audio soundscape (pulse, gate chime, crash)
 - `src/main.js` – DOM wiring, input, game loop, flight records
 - `src/style.css` – styles
 

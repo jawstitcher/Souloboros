@@ -19,7 +19,10 @@
                 <div><span>Personal best</span><strong id="best">—</strong></div>
                 <div><span>Sector</span><strong id="sector">01</strong></div>
             </div>
-            <button type="button" id="open-records" class="archive-button">Flight log <span aria-hidden="true">↗</span></button>
+            <div class="masthead-actions">
+                <button type="button" id="sound" class="archive-button" aria-pressed="true"><strong>Sound on</strong></button>
+                <button type="button" id="open-records" class="archive-button">Flight log <span aria-hidden="true">↗</span></button>
+            </div>
         </header>
 
         <section class="arena" id="arena" aria-label="Event horizon game" tabindex="-1">
@@ -39,6 +42,7 @@
             <div class="flight-state" aria-live="polite">
                 <p class="eyebrow" id="flight-state">AWAITING LAUNCH</p>
                 <p id="flight-message">Stay between the two rings. Weave through the lit gaps.</p>
+                <p id="insight" class="insight"></p>
                 <p id="save-status"></p>
                 <button type="button" id="retry-save" class="text-button" hidden>Retry saving</button>
             </div>
@@ -46,11 +50,11 @@
             <div class="control-grid">
                 <button type="button" id="inward"><strong>Inward</strong><small>↓</small></button>
                 <button type="button" id="outward"><strong>Outward</strong><small>Space / ↑</small></button>
-                <button type="button" id="hue"><strong>Cycle hue</strong><small>← / →</small></button>
+                <button type="button" id="hue"><strong>Soul: <span id="soul-color">Blue</span></strong><small>← / →</small></button>
             </div>
         </section>
 
-        <footer class="matrix-hint">MATRIX TUNING <span>A/S Complexity</span><span>Q/W Mutation</span><span>E/R Bias</span><span>D/F Decay</span><span>Z/X Spectrum</span></footer>
+        <footer class="matrix-hint">MATRIX TUNING <span>A/S Complexity</span><span>Q/W Mutation</span><span>E/R Bias</span><span>D/F Decay</span><span>M Sound</span><span>P Pause</span></footer>
     </main>
 
     <dialog id="records" aria-labelledby="records-title">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createState, gateAt, scoreFor, step, wrap } from '../src/game.js';
+import { createState, gateAt, gateColor, scoreFor, step, wrap } from '../src/game.js';
 
 /** Run the sim with a steering policy until it ends or time runs out. */
 function fly(state, policy, seconds = 30) {
@@ -26,8 +26,9 @@ describe('game rules', () => {
         expect(state.loss).toMatch(/pupil/);
     });
 
-    it('clears gates when steering toward each gap', () => {
+    it('clears gates when steering toward each gap in the matching colour', () => {
         const state = fly(createState(), (s) => {
+            s.playerColor = gateColor(s, s.gates);
             const target = gateAt(s.gates).offset;
             return s.offset < target - 0.05 ? 1 : s.offset > target + 0.05 ? -1 : 0;
         }, 12);

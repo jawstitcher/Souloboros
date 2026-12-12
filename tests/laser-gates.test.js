@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest';
+import { SPECTRUM, createState, gateAt, gateColor, serpentLength, step } from '../src/game.js';
+import { ARM_COUNTS, galaxyFor } from '../src/galaxy.js';
+import { eyeOpenness } from '../src/eye.js';
+
+const DT = 1 / 120;
+const steerTo = (s) => {
+    const target = gateAt(s.gates).offset;
+    return s.offset < target - 0.05 ? 1 : s.offset > target + 0.05 ? -1 : 0;
+};
+
+describe('gate colours', () => {
+    it('opens with blue, red, yellow, green', () => {
+        const state = createState(1);
+        const names = [0, 1, 2, 3].map((i) => SPECTRUM[gateColor(state, i)].name);
+        expect(names).toEqual(['Blue', 'Red', 'Yellow', 'Green']);
+    });
+
+    it('starts the serpent blue so the first gate needs no switch', () => {
+        const state = createState(1);
+        expect(state.playerColor).toBe(gateColor(state, 0));
+    });
+
+    it('never repeats a colour on consecutive gates after the opening', () => {
+        const state = createState(42);
+        for (let i = 1; i < 200; i++) expect(gateColor(state, i)).not.toBe(gateColor(state, i - 1));
+    });
+
+    it('is reproducible for a seed and varies between seeds', () => {
+        const seq = (seed) => Array.from({ length: 30 }, (_, i) => gateColor(createState(seed), i));
+        expect(seq(7)).toEqual(seq(7));
+        expect(seq(7)).not.toEqual(seq(8));
+    });
+});
+
+describe('laser gate rules', () => {
+    it('passes a gate when the serpent matches its colour', () => {
+        const state = createState(3);
+        while (!state.loss && state.gates < 1) step(state, DT, steerTo(state));
+        expect(state.loss).toBe('');
+        expect(state.matrix.colorIndex).toBe(gateColor(state, 1));
+    });
+
+    it('burns the serpent that enters a gate in the wrong colour', () => {
+        const state = createState(3);
+        while (!state.loss && state.gates < 1) step(state, DT, steerTo(state));
+        // Gate 1 is red; stay blue.
+        while (!state.loss && state.gates < 2) step(state, DT, steerTo(state));
+        expect(state.loss).toBe('The red gate burned your blue soul.');
+    });
+
+    it('clears the opening sequence when switching colour before each gate', () => {
+        const state = createState(3);
+        for (let t = 0; t < 40 && !state.loss && state.gates < 6; t += DT) {
+            state.playerColor = gateColor(state, state.gates);
+            step(state, DT, steerTo(state));
+        }
+        expect(state.loss).toBe('');
+        expect(state.gates).toBe(6);
+    });
+
+    it('grows the serpent from a lone head by two segments per gate', () => {
+        expect(serpentLength(0)).toBe(1);
+        expect(serpentLength(1)).toBe(3);
+        expect(serpentLength(100)).toBe(25);
+    });
+});
+
+describe('galaxy per gate', () => {
+    it('uses the gate colour and Fibonacci arm counts', () => {
+        for (let i = 0; i < 20; i++) {
+            const galaxy = galaxyFor(i, 123, 99);
+            expect(galaxy.hue).toBe(123);
+            expect(ARM_COUNTS).toContain(galaxy.arms);
+            expect([-1, 1]).toContain(galaxy.direction);
+        }
+    });
+
+    it('changes direction and shape across gates', () => {
+        const galaxies = Array.from({ length: 12 }, (_, i) => galaxyFor(i, 0, 5));
+        expect(new Set(galaxies.map((g) => g.direction)).size).toBe(2);
+        expect(new Set(galaxies.map((g) => g.arms)).size).toBeGreaterThan(1);
+    });
+});
+
+describe('eye blink', () => {
+    it('is open most of the time and closes once per window', () => {
+        let shut = 0;
+        let closedFrames = 0;
+        for (let t = 0; t < 40; t += 1 / 60) {
+            const open = eyeOpenness(t);
+            if (open < 0.2) closedFrames++;
+            if (open < 0.05) shut++;
+        }
+        expect(closedFrames / (40 * 60)).toBeLessThan(0.05);
+        expect(shut).toBeGreaterThanOrEqual(5);
+    });
+});

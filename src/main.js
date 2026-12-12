@@ -1,11 +1,12 @@
 /**
  * Souloboros entry point: wires the DOM (HUD, controls, flight log dialog)
- * to the game model and renderer, runs the fixed-step game loop, and saves
- * finished runs to the /api/records Netlify function.
+ * to the game model and renderer, runs the fixed-step game loop, plays the
+ * soundscape, and saves finished runs to the /api/records Netlify function.
  */
 import './style.css';
-import { HUES, FIB, clamp, wrap, scoreFor, createState, gateAt, step } from './game.js';
+import { HUES, FIB, SPECTRUM, clamp, wrap, scoreFor, createState, gateAt, gateColor, step } from './game.js';
 import { Renderer } from './renderer.js';
+import { Soundscape } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
 const renderer = new Renderer($('void-canvas'));
@@ -17,6 +18,17 @@ const saveStatus = $('save-status');
 const archiveStatus = $('archive-status');
 const retrySave = $('retry-save');
 const steerButtons = { In: $('inward'), Out: $('outward') };
+const soundButton = $('sound');
+const sound = new Soundscape();
+/** Soulshard insights shown after a lost run. */
+const INSIGHTS = [
+    'Your chaos crystallized: order from the void.',
+    'Entropy halted. The truth remains.',
+    'Your unburnt fuel is now a beacon.',
+    'From the ashes, clarity emerges.',
+    'A true creator embraces the destruction.',
+    'Fear is just misplaced momentum.',
+];
 /** Active steering inputs keyed by pointer id or key code. */
 const held = new Map();
 /** Finished runs waiting to be saved. */
@@ -42,6 +54,8 @@ let accumulator = 0;
 let shownMatrixColor;
 let resumeAfterDialog = false;
 let shownSteer;
+let shownPlayerColor;
+let shownGates = 0;
 
 function setText(id, text) {
     const el = $(id);
@@ -65,10 +79,12 @@ function setPhase(next) {
     }[next];
     setText('flight-state', label);
     setText('flight-message', message);
+    setText('insight', next === 'lost' ? `“${INSIGHTS[Math.floor(Math.random() * INSIGHTS.length)]}”` : '');
     launchButton.firstChild.textContent = `${button} `;
 }
 
 function toggleRun() {
+    sound.start();
     if (phase === 'running') {
         setPhase('paused');
         return;
@@ -77,6 +93,7 @@ function toggleRun() {
         state = createState();
         ambientTime = 0;
         collapse = 0;
+        shownGates = 0;
         if (!pendingRuns.length) saveStatus.textContent = '';
     }
     setPhase('running');
@@ -150,6 +167,7 @@ async function savePendingRuns() {
 }
 
 function endRun() {
+    sound.crash();
     setPhase('lost');
     const durationMs = Math.round(state.time * 1000);
     best = Math.max(best ?? 0, scoreFor(durationMs, state.gates));
@@ -164,11 +182,18 @@ function endRun() {
 }
 
 function cycleHue(direction) {
-    state.playerColor = wrap(state.playerColor + direction, HUES.length);
+    state.playerColor = wrap(state.playerColor + direction, SPECTRUM.length);
+}
+
+function toggleSound() {
+    sound.setMuted(!sound.muted);
+    soundButton.setAttribute('aria-pressed', String(!sound.muted));
+    soundButton.querySelector('strong').textContent = sound.muted ? 'Sound off' : 'Sound on';
 }
 
 launchButton.addEventListener('click', toggleRun);
 retrySave.addEventListener('click', savePendingRuns);
+soundButton.addEventListener('click', toggleSound);
 pilotName.addEventListener('input', () => { pilotName.dataset.edited = 'true'; });
 $('hue').addEventListener('click', () => cycleHue(1));
 $('open-records').addEventListener('click', () => {
@@ -203,6 +228,10 @@ window.addEventListener('keydown', (event) => {
         toggleRun();
         return;
     }
+    if (key === 'm' && !event.repeat) {
+        toggleSound();
+        return;
+    }
     const button = event.target.closest?.('button');
     if (event.code === 'Space' || event.code === 'Enter') {
         if (button === steerButtons.In || button === steerButtons.Out) {
@@ -223,9 +252,6 @@ window.addEventListener('keydown', (event) => {
     }
     const tuning = MATRIX_KEYS[key];
     if (tuning) state.matrix[tuning[0]] = clamp(state.matrix[tuning[0]] + tuning[1] * 0.03, 0, 1);
-    if (!event.repeat && (key === 'z' || key === 'x')) {
-        state.matrix.colorIndex = wrap(state.matrix.colorIndex + (key === 'x' ? 1 : -1), HUES.length);
-    }
 });
 window.addEventListener('keyup', (event) => held.delete(event.code));
 window.addEventListener('blur', releaseInputs);
@@ -252,6 +278,11 @@ function frame(now) {
             step(state, STEP, steer);
             if (state.loss) endRun();
         }
+        if (state.gates > shownGates) {
+            sound.chime(gateColor(state, state.gates - 1));
+            shownGates = state.gates;
+        }
+        if (phase === 'running') sound.pulse(state.coherence);
         ambientTime = state.time;
     } else if (phase === 'idle' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
         ambientTime += dt;
@@ -259,12 +290,18 @@ function frame(now) {
         collapse = Math.min(0.94, collapse + dt * 1.8);
     }
 
-    const { matrix, level } = state;
-    if (shownMatrixColor !== matrix.colorIndex) {
-        shownMatrixColor = matrix.colorIndex;
-        const color = `hsl(${HUES[matrix.colorIndex]}, 70%, 76%)`;
+    const { level } = state;
+    const target = gateColor(state, state.gates);
+    if (shownMatrixColor !== target) {
+        shownMatrixColor = target;
+        const color = `hsl(${HUES[target]}, 70%, 76%)`;
         document.documentElement.style.setProperty('--color-hydrogen', color);
         document.documentElement.style.setProperty('--neon-green', color);
+    }
+    if (shownPlayerColor !== state.playerColor) {
+        shownPlayerColor = state.playerColor;
+        document.documentElement.style.setProperty('--serpent', `hsl(${HUES[state.playerColor]}, 85%, 62%)`);
+        setText('soul-color', SPECTRUM[state.playerColor].name);
     }
     setText('score', pad(scoreFor(Math.round(state.time * 1000), state.gates)));
     setText('best', best === null ? '—' : pad(best));
@@ -273,11 +310,12 @@ function frame(now) {
     $('coherence').value = state.coherence;
     setText('gravity', `${state.gravity.toFixed(2)} G`);
     const side = gateAt(state.gates).offset > 0 ? 'outer' : 'inner';
+    const targetName = SPECTRUM[target].name;
     setText('guidance', phase === 'idle'
-        ? 'First gate: outer gap'
+        ? `First gate: ${targetName.toLowerCase()} laser, outer gap`
         : phase === 'lost'
             ? `${state.gates} gates cleared`
-            : `${Math.abs(state.offset) > 0.79 ? 'Horizon edge · ' : state.playerColor !== matrix.colorIndex ? 'Hue mismatch · ' : ''}Next gate: ${side} gap`);
+            : `${Math.abs(state.offset) > 0.79 ? 'Horizon edge · ' : state.playerColor !== target ? `Switch to ${targetName} · ` : ''}Next gate: ${targetName.toLowerCase()} laser, ${side} gap`);
     renderer.update(state, ambientTime, collapse);
     requestAnimationFrame(frame);
 }

@@ -4,8 +4,22 @@
  * across the orbit lane, from -1 (pupil side) to +1 (event horizon side).
  */
 
-/** Hues (HSL degrees) the serpent and the matrix can take. */
-export const HUES = [187, 38, 322, 112, 252, 12];
+/**
+ * The soul spectrum: every gate is a laser in one of these colours, and the
+ * serpent has to wear the same colour to pass through it.
+ */
+export const SPECTRUM = [
+    { name: 'Blue', hue: 205 },
+    { name: 'Red', hue: 355 },
+    { name: 'Yellow', hue: 50 },
+    { name: 'Green', hue: 135 },
+];
+/** Hues (HSL degrees) of the spectrum, by colour index. */
+export const HUES = SPECTRUM.map((colour) => colour.hue);
+/** Gate colours for the first gates of every run: blue, red, yellow, green. */
+export const OPENING_SEQUENCE = [0, 1, 2, 3];
+/** Serpent body: one head segment at launch, two more per gate, up to this many. */
+export const MAX_SEGMENTS = 25;
 /** Fibonacci numbers that drive the eye's iris pattern per sector. */
 export const FIB = [13, 21, 34, 55, 89, 144];
 /** Launch angle: twelve o'clock. */
@@ -17,9 +31,24 @@ export const wrap = (value, size) => ((value % size) + size) % size;
 /** Score: one point per 100 ms survived plus 100 per gate cleared. */
 export const scoreFor = (durationMs, gates) => Math.floor(durationMs / 100) + gates * 100;
 
-/** Fresh state for a new run. */
-export function createState() {
+/** Small seeded PRNG (mulberry32) so a run's random gate colours are reproducible. */
+export function createRandom(seed) {
+    let a = seed >>> 0;
+    return () => {
+        a = (a + 0x6d2b79f5) >>> 0;
+        let t = a;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+/** Fresh state for a new run. `seed` fixes the random gate colours after the opening sequence. */
+export function createState(seed = Math.floor(Math.random() * 2 ** 32)) {
     return {
+        seed,
+        random: createRandom(seed),
+        gateColors: [...OPENING_SEQUENCE],
         time: 0,
         angle: START_ANGLE,
         offset: 0,
@@ -33,6 +62,24 @@ export function createState() {
         matrix: { complexity: 0.88, mutation: 0.32, bias: 0.75, decay: 0.05, colorIndex: 0 },
     };
 }
+
+/**
+ * Colour index of gate number `index`. The first gates follow
+ * OPENING_SEQUENCE; after that each gate gets a random colour that differs
+ * from the gate before it, so the player always has to switch.
+ */
+export function gateColor(state, index) {
+    const colours = state.gateColors;
+    while (colours.length <= index) {
+        const previous = colours.at(-1);
+        const pick = Math.floor(state.random() * (SPECTRUM.length - 1));
+        colours.push(pick >= previous ? pick + 1 : pick);
+    }
+    return colours[index];
+}
+
+/** Number of body segments (including the head) after clearing `gates` gates. */
+export const serpentLength = (gates) => Math.min(1 + gates * 2, MAX_SEGMENTS);
 
 /**
  * Geometry of gate number `index`: the angle it sits at, the centre of its
@@ -57,11 +104,15 @@ export function orbitAt(theta, time, matrix, level) {
 
 /**
  * Advance the run by `dt` seconds. `steer` is -1 (inward), 0 or +1 (outward).
- * Sets `state.loss` to a message when the run ends.
+ * Sets `state.loss` to a message when the run ends: falling into the pupil,
+ * drifting past the horizon, flying into a laser beam, or entering a gate's
+ * gap in the wrong colour.
  */
 export function step(state, dt, steer) {
     if (state.loss) return;
     const { matrix } = state;
+    // The matrix (eye, orbit, HUD accent) always shows the colour of the next laser gate.
+    matrix.colorIndex = gateColor(state, state.gates);
     const aligned = state.playerColor === matrix.colorIndex && Math.abs(state.offset) <= 0.55;
     const sector = Math.min(state.level, 8);
     state.time += dt;
@@ -80,10 +131,14 @@ export function step(state, dt, steer) {
     if (state.offset <= -1) state.loss = 'The pupil pulled you in.';
     else if (state.offset >= 1) state.loss = 'You drifted beyond the horizon.';
     else if (Math.abs(state.angle - gate.angle) <= 0.115 && Math.abs(state.offset - gate.offset) > gate.opening - 0.055) {
-        state.loss = 'You hit the asteroid belt.';
+        state.loss = 'You flew into the laser.';
+    } else if (Math.abs(state.angle - gate.angle) <= 0.115 && state.playerColor !== matrix.colorIndex) {
+        const laser = SPECTRUM[matrix.colorIndex].name.toLowerCase();
+        const soul = SPECTRUM[state.playerColor].name.toLowerCase();
+        state.loss = `The ${laser} gate burned your ${soul} soul.`;
     } else if (state.angle > gate.angle + 0.115) {
         state.gates += 1;
         state.level = Math.floor(state.gates / 3);
-        if (state.gates % 3 === 0) matrix.colorIndex = wrap(matrix.colorIndex + 1, HUES.length);
+        matrix.colorIndex = gateColor(state, state.gates);
     }
 }
