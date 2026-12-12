@@ -179,9 +179,9 @@ export class Renderer {
     }
 
     /**
-     * The serpent's own ring: a full glowing circle at the serpent's current
-     * radius, so the whole ring visibly expands while the button is held and
-     * contracts as entropy pulls it back in.
+     * The ring the player controls: a full glowing circle that expands while
+     * the button is held and contracts as entropy pulls it back in. The
+     * serpent just rides it, leaving a visible pass.
      */
     drawPlayerRing(state, orbit, now) {
         const { ctx } = this;
@@ -199,13 +199,13 @@ export class Renderer {
         }
         ctx.closePath();
         ctx.shadowColor = `hsl(${hue}, 100%, 60%)`;
-        ctx.shadowBlur = 18;
-        ctx.lineWidth = 0.012;
-        ctx.strokeStyle = `hsla(${hue}, 100%, 62%, ${0.32 * pulse})`;
+        ctx.shadowBlur = 24;
+        ctx.lineWidth = 0.022;
+        ctx.strokeStyle = `hsla(${hue}, 100%, 62%, ${0.5 * pulse})`;
         ctx.stroke();
         ctx.shadowBlur = 0;
-        ctx.lineWidth = 0.003;
-        ctx.strokeStyle = `hsla(${hue}, 100%, 85%, ${0.55 * pulse})`;
+        ctx.lineWidth = 0.005;
+        ctx.strokeStyle = `hsla(${hue}, 100%, 88%, ${0.85 * pulse})`;
         ctx.stroke();
         ctx.restore();
     }

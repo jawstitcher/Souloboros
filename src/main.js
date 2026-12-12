@@ -4,7 +4,7 @@
  * soundscape, and saves finished runs to the /api/records Netlify function.
  */
 import './style.css';
-import { HUES, FIB, SPECTRUM, clamp, wrap, scoreFor, createState, gateAt, gateColor, step } from './game.js';
+import { HUES, FIB, SPECTRUM, clamp, scoreFor, createState, gateAt, gateColor, step } from './game.js';
 import { Renderer } from './renderer.js';
 import { Soundscape } from './audio.js';
 import { CLASSIC_SPECTRUM, ClassicRenderer, createClassicState, cycleClassicHue, stepClassic } from './classic.js';
@@ -78,8 +78,8 @@ function setPhase(next) {
     phase = next;
     releaseInputs();
     const [label, button, message] = {
-        idle: ['AWAITING LAUNCH', 'Launch orbit', 'Hold to rise, let go to fall. Fly through each laser gate in its colour.'],
-        running: ['IN ORBIT', 'Pause', 'Hold to rise, release to sink. Match each gate\'s colour with ← / →.'],
+        idle: ['AWAITING LAUNCH', 'Launch orbit', 'Hold to widen the ring, let go and entropy pulls it in. Hit every laser gate.'],
+        running: ['IN ORBIT', 'Pause', 'Hold to widen the ring, let go and it sinks. Hit every laser gate.'],
         paused: ['ORBIT PAUSED', 'Resume orbit', 'Pick up where you left off.'],
         lost: ['ORBIT LOST', 'Fly again', state.loss],
     }[next];
@@ -187,9 +187,6 @@ function endRun() {
     savePendingRuns();
 }
 
-function cycleHue(direction) {
-    state.playerColor = wrap(state.playerColor + direction, SPECTRUM.length);
-}
 
 /** Switch between the laser-gate game and classic mode. */
 function toggleMode() {
@@ -223,7 +220,7 @@ retrySave.addEventListener('click', savePendingRuns);
 soundButton.addEventListener('click', toggleSound);
 modeButton.addEventListener('click', toggleMode);
 pilotName.addEventListener('input', () => { pilotName.dataset.edited = 'true'; });
-$('hue').addEventListener('click', () => (mode === 'classic' ? cycleClassicHue(classic, 'player', 1) : cycleHue(1)));
+$('hue').addEventListener('click', () => cycleClassicHue(classic, 'player', 1));
 $('open-records').addEventListener('click', () => {
     resumeAfterDialog = phase === 'running';
     if (resumeAfterDialog) setPhase('paused');
@@ -295,7 +292,7 @@ window.addEventListener('keydown', (event) => {
     }
     if (['ArrowLeft', 'ArrowRight'].includes(event.code)) {
         event.preventDefault();
-        if (!event.repeat) cycleHue(event.code === 'ArrowLeft' ? -1 : 1);
+        // Colour is automatic in orbit mode; ←/→ only matter in classic mode.
     }
     const tuning = MATRIX_KEYS[key];
     if (tuning) state.matrix[tuning[0]] = clamp(state.matrix[tuning[0]] + tuning[1] * 0.03, 0, 1);
@@ -392,7 +389,6 @@ function frame(now) {
     if (shownPlayerColor !== state.playerColor) {
         shownPlayerColor = state.playerColor;
         document.documentElement.style.setProperty('--serpent', `hsl(${HUES[state.playerColor]}, 85%, 62%)`);
-        setText('soul-color', SPECTRUM[state.playerColor].name);
     }
     setText('score', pad(scoreFor(Math.round(state.time * 1000), state.gates)));
     setText('best', best === null ? '—' : pad(best));
@@ -406,7 +402,7 @@ function frame(now) {
         ? `First gate: ${targetName.toLowerCase()} laser, outer half`
         : phase === 'lost'
             ? `${state.gates} gates cleared`
-            : `${Math.abs(state.offset) > 0.79 ? 'Horizon edge · ' : state.playerColor !== target ? `Switch to ${targetName} · ` : ''}Next gate: ${targetName.toLowerCase()} laser, ${side} half`);
+            : `${Math.abs(state.offset) > 0.79 ? 'Horizon edge · ' : ''}Next gate: ${targetName.toLowerCase()} laser, ${side} half`);
     // The lettered ring breathes with the serpent: wider as you rise, tighter as you fall.
     document.documentElement.style.setProperty('--ring-scale', (1 + state.offset * 0.07).toFixed(3));
     renderer.update(state, ambientTime, collapse);

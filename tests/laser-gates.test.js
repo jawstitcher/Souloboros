@@ -16,7 +16,7 @@ describe('gate colours', () => {
         expect(names).toEqual(['Blue', 'Red', 'Yellow', 'Green']);
     });
 
-    it('starts the serpent blue so the first gate needs no switch', () => {
+    it('starts the serpent blue, matching the first gate', () => {
         const state = createState(1);
         expect(state.playerColor).toBe(gateColor(state, 0));
     });
@@ -65,12 +65,11 @@ describe('laser gate rules', () => {
         expect(state.gates).toBe(1);
     });
 
-    it('burns the serpent that enters a gate in the wrong colour', () => {
+    it('switches the serpent to the next gate colour automatically', () => {
         const state = createState(3);
-        while (!state.loss && state.gates < 1) step(state, DT, steerTo(state));
-        // Gate 1 is red; stay blue.
         while (!state.loss && state.gates < 2) step(state, DT, steerTo(state));
-        expect(state.loss).toBe('The red gate burned your blue soul.');
+        expect(state.loss).toBe('');
+        expect(state.playerColor).toBe(gateColor(state, 2));
     });
 
     it('clears the opening sequence when switching colour before each gate', () => {

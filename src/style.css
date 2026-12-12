@@ -457,3 +457,9 @@ body[data-mode='classic'] #retry-save {
     scale: var(--ring-scale);
     transition: scale 0.08s linear;
 }
+.control-grid button.classic-only {
+    display: none;
+}
+body[data-mode='classic'] .control-grid button.classic-only {
+    display: grid;
+}

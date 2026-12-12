@@ -6,7 +6,7 @@
 
 /**
  * The soul spectrum: every gate is a laser in one of these colours, and the
- * serpent has to wear the same colour to pass through it.
+ * serpent (and its ring) automatically take on the colour of the next gate.
  */
 export const SPECTRUM = [
     { name: 'Blue', hue: 205 },
@@ -137,18 +137,31 @@ export const RAMP_FIB = [1, 1, 2, 3, 5, 8, 13, 21, 34];
 export const fibonacciRamp = (level) => 1 + 0.04 * RAMP_FIB[Math.min(level, RAMP_FIB.length - 1)];
 
 /**
+ * One-button physics shared by every mode: holding thrusts the serpent
+ * outward across the lane, letting go lets entropy (plus any `extraPull`)
+ * drag it back in. `ramp` scales both.
+ */
+export function fly(body, dt, holding, ramp = 1, extraPull = 0) {
+    const accel = holding ? THRUST * ramp : -(PULL * ramp + extraPull);
+    body.velocity += (accel - body.velocity * DAMPING) * dt;
+    body.offset += body.velocity * dt;
+}
+
+/**
  * Advance the run by `dt` seconds. `steer` > 0 means the button is held
  * (thrust outward); anything else lets entropy pull the serpent inward.
  * Sets `state.loss` to a message when the run ends: falling into the pupil,
- * drifting past the horizon, sweeping past a gate without touching its
- * laser bar, or touching the bar in the wrong colour. Touching the bar
- * anywhere in its own colour, while the head overlaps the gate, clears it.
+ * drifting past the horizon, or sweeping past a gate without touching its
+ * laser bar. Touching the bar anywhere while the head overlaps the gate
+ * clears it. Colour is automatic: the serpent always wears the next gate's colour.
  */
 export function step(state, dt, steer) {
     if (state.loss) return;
     const { matrix } = state;
-    // The matrix (eye, orbit, HUD accent) always shows the colour of the next laser gate.
+    // The matrix (eye, orbit, HUD accent) always shows the colour of the next
+    // laser gate, and the serpent takes that colour on its own.
     matrix.colorIndex = gateColor(state, state.gates);
+    state.playerColor = matrix.colorIndex;
     const aligned = state.playerColor === matrix.colorIndex && Math.abs(state.offset) <= 0.55;
     const sector = Math.min(state.level, 8);
     state.time += dt;
@@ -158,11 +171,7 @@ export function step(state, dt, steer) {
         : 0.22 * Math.exp((1 - state.coherence) * 1.65 + Math.max(0, -state.offset) * 0.45) * (1 + matrix.decay * 1.5);
 
     const speed = 0.69 + matrix.bias * 0.2 + sector * 0.1;
-    // One button: holding thrusts outward, letting go lets entropy pull you in.
-    const ramp = fibonacciRamp(state.level);
-    const accel = steer > 0 ? THRUST * ramp : -(PULL * ramp + state.gravity * 0.8);
-    state.velocity += (accel - state.velocity * DAMPING) * dt;
-    state.offset += state.velocity * dt;
+    fly(state, dt, steer > 0, fibonacciRamp(state.level), state.gravity * 0.8);
     state.angle += speed * dt;
 
     const gate = gateAt(state.gates);
@@ -172,14 +181,10 @@ export function step(state, dt, steer) {
         // The head overlaps the gate's angle: any touch of the bar in this window is a hit.
         const laser = SPECTRUM[matrix.colorIndex].name.toLowerCase();
         if (hitsGate(gate, state.offset)) {
-            if (state.playerColor !== matrix.colorIndex) {
-                const soul = SPECTRUM[state.playerColor].name.toLowerCase();
-                state.loss = `The ${laser} gate burned your ${soul} soul.`;
-            } else {
-                state.gates += 1;
-                state.level = Math.floor(state.gates / 3);
-                matrix.colorIndex = gateColor(state, state.gates);
-            }
+            state.gates += 1;
+            state.level = Math.floor(state.gates / 3);
+            matrix.colorIndex = gateColor(state, state.gates);
+            state.playerColor = matrix.colorIndex;
         } else if (state.angle > gate.angle + HIT_ANGLE) {
             state.loss = `You missed the ${laser} gate.`;
         }
