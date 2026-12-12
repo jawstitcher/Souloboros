@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Souloboros | The Antilab</title>
+    <meta name="description" content="Thread the asteroid gates around the Naga eye in Souloboros, a Fibonacci orbital game." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+    <script type="module" src="/src/main.js"></script>
+</head>
+<body>
+    <main class="cockpit">
+        <header class="masthead">
+            <div class="wordmark"><p class="eyebrow">THE ANTILAB / FLIGHT TERMINAL</p><h1>SOULOBOROS</h1></div>
+            <div class="telemetry" aria-label="Flight stats">
+                <div><span>Score</span><strong id="score">0000</strong></div>
+                <div><span>Personal best</span><strong id="best">—</strong></div>
+                <div><span>Sector</span><strong id="sector">01</strong></div>
+            </div>
+            <button type="button" id="open-records" class="archive-button">Flight log <span aria-hidden="true">↗</span></button>
+        </header>
+
+        <section class="arena" id="arena" aria-label="Event horizon game" tabindex="-1">
+            <canvas id="void-canvas" aria-hidden="true"></canvas>
+            <svg class="souloboros-ring" viewBox="0 0 400 400" aria-hidden="true">
+                <path id="textPath" d="M 200, 200 m -177, 0 a 177,177 0 1,1 354,0 a 177,177 0 1,1 -354,0" fill="none" />
+                <text><textPath href="#textPath" textLength="1085">SOULUTE • SOULUTIOUS • SOULITUDE • SOULUOS • SOULOBOROS • PRO SUMMA • IAI • ALY •</textPath></text>
+            </svg>
+            <div class="arena-top" aria-hidden="true"><span>01 / NAGA EYE</span><span id="pattern">FIB / 013</span></div>
+            <div class="readout">
+                <div class="alignment"><span>COHERENCE</span><meter id="coherence" min="0" max="1" value="1" aria-label="Golden coherence"></meter><strong id="gravity">0.12 G</strong></div>
+                <p id="guidance">The serpent follows the horizon.</p>
+            </div>
+        </section>
+
+        <section class="flight-deck" aria-label="Flight controls">
+            <div class="flight-state" aria-live="polite">
+                <p class="eyebrow" id="flight-state">AWAITING LAUNCH</p>
+                <p id="flight-message">Stay between the two rings. Weave through the lit gaps.</p>
+                <p id="save-status"></p>
+                <button type="button" id="retry-save" class="text-button" hidden>Retry saving</button>
+            </div>
+            <button type="button" class="launch-button" id="launch">Launch orbit <span aria-hidden="true">↗</span></button>
+            <div class="control-grid">
+                <button type="button" id="inward"><strong>Inward</strong><small>↓</small></button>
+                <button type="button" id="outward"><strong>Outward</strong><small>Space / ↑</small></button>
+                <button type="button" id="hue"><strong>Cycle hue</strong><small>← / →</small></button>
+            </div>
+        </section>
+
+        <footer class="matrix-hint">MATRIX TUNING <span>A/S Complexity</span><span>Q/W Mutation</span><span>E/R Bias</span><span>D/F Decay</span><span>Z/X Spectrum</span></footer>
+    </main>
+
+    <dialog id="records" aria-labelledby="records-title">
+        <div class="archive-heading"><div><p class="eyebrow">THE ANTILAB / ORBIT ARCHIVE</p><h2 id="records-title">Flight log</h2></div>
+            <form method="dialog"><button type="submit" autofocus>Close</button></form>
+        </div>
+        <label for="pilot-name">Leaderboard callsign</label>
+        <input id="pilot-name" type="text" value="Anonymous" maxlength="20" autocomplete="off" pattern="[\p{L}\p{N} _\-]{1,20}" title="Use up to 20 letters, numbers, spaces, hyphens or underscores." />
+        <p class="record-note">Finished runs save automatically on this browser.</p>
+        <p id="archive-status" aria-live="polite"></p>
+        <div class="record-columns">
+            <section><h3>Global top 10</h3><ol id="leaders"></ol></section>
+            <section><h3>Your last 5 runs</h3><ol id="recent"></ol></section>
+        </div>
+    </dialog>
+</body>
+</html>

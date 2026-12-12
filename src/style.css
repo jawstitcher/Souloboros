@@ -1,0 +1,401 @@
+:root {
+    color-scheme: dark;
+    --color-hydrogen: #95e5eb;
+    --neon-green: var(--color-hydrogen);
+    --void: #0a0a12;
+    --text: #f1e8e1;
+    --muted: #b6a8b8;
+    --line: #3b303f;
+    --font-display: Cinzel, Georgia, serif;
+    --font-mono: "Space Mono", monospace;
+}
+* {
+    box-sizing: border-box;
+}
+body {
+    margin: 0;
+    background: var(--void);
+    color: var(--text);
+    font-family: var(--font-mono);
+}
+button,
+input {
+    font: inherit;
+}
+button {
+    border: 1px solid var(--line);
+    color: var(--text);
+    background: #15111b;
+    cursor: pointer;
+}
+button:hover,
+button:active,
+button[aria-pressed="true"] {
+    border-color: var(--color-hydrogen);
+    color: var(--color-hydrogen);
+}
+:focus-visible {
+    outline: 2px solid var(--color-hydrogen);
+    outline-offset: 3px;
+}
+[hidden] {
+    display: none !important;
+}
+p,
+h1,
+h2,
+h3 {
+    margin: 0;
+}
+.cockpit {
+    min-height: 100svh;
+    display: grid;
+    grid-template-rows: auto minmax(290px, 1fr) auto auto;
+}
+.masthead,
+.flight-deck,
+.matrix-hint {
+    padding-inline: clamp(14px, 4vw, 64px);
+}
+.masthead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    padding-block: 16px;
+    border-bottom: 1px solid var(--line);
+}
+.eyebrow {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.17em;
+    color: var(--color-hydrogen);
+}
+.wordmark h1 {
+    margin-top: 3px;
+    font: 800 clamp(1.65rem, 3vw, 3.2rem)/1.1 var(--font-display);
+    letter-spacing: 0.075em;
+}
+.telemetry {
+    display: flex;
+    gap: clamp(16px, 4vw, 54px);
+}
+.telemetry div {
+    display: grid;
+    gap: 2px;
+}
+.telemetry span,
+.arena-top,
+.alignment {
+    color: var(--muted);
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+.telemetry strong {
+    font-size: clamp(1.05rem, 2.2vw, 1.7rem);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+}
+#score {
+    color: var(--color-hydrogen);
+}
+.archive-button {
+    padding: 10px 14px;
+    white-space: nowrap;
+    font-size: 12px;
+}
+.archive-button span {
+    color: var(--color-hydrogen);
+    padding-left: 4px;
+}
+.arena {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    outline: none;
+}
+#void-canvas {
+    display: block;
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+}
+.souloboros-ring {
+    position: absolute;
+    width: min(91%, 67svh, 650px);
+    aspect-ratio: 1;
+    top: 50%;
+    left: 50%;
+    opacity: 0.34;
+    pointer-events: none;
+    animation: rotate-ring 95s linear infinite;
+}
+.souloboros-ring text {
+    fill: var(--color-hydrogen);
+    font-size: 9px;
+    font-family: var(--font-display);
+}
+@keyframes rotate-ring {
+    0% {
+        transform: translate(-50%, -50%) rotate(0);
+    }
+    to {
+        transform: translate(-50%, -50%) rotate(360deg);
+    }
+}
+.arena-top,
+.readout {
+    position: absolute;
+    inset-inline: clamp(14px, 4vw, 64px);
+    pointer-events: none;
+}
+.arena-top {
+    top: 13px;
+    display: flex;
+    justify-content: space-between;
+}
+#pattern {
+    color: var(--color-hydrogen);
+}
+.readout {
+    bottom: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 20px;
+    justify-content: space-between;
+    align-items: center;
+}
+.readout p {
+    font-size: 11px;
+    color: var(--text);
+}
+.alignment {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+.alignment strong {
+    min-width: 5.5em;
+    color: var(--text);
+    font-weight: 400;
+}
+meter {
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+    width: 66px;
+    height: 8px;
+}
+meter::-webkit-meter-bar {
+    background: #2e2535;
+    border: 0;
+    border-radius: 0;
+}
+meter::-webkit-meter-optimum-value {
+    background: var(--color-hydrogen);
+}
+meter::-moz-meter-bar {
+    background: var(--color-hydrogen);
+}
+.flight-deck {
+    display: grid;
+    grid-template-columns: minmax(220px, 1fr) auto auto;
+    gap: 16px 24px;
+    align-items: center;
+    border-block: 1px solid var(--line);
+    padding-block: 14px;
+    background: #100e18;
+}
+.flight-state {
+    display: grid;
+    gap: 4px;
+    font-size: 12px;
+}
+#save-status,
+.record-note {
+    color: var(--muted);
+    font-size: 11px;
+}
+#save-status:empty {
+    display: none;
+}
+.launch-button {
+    padding: 12px 16px;
+    border-color: var(--color-hydrogen);
+    background: var(--color-hydrogen);
+    color: #101019;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.launch-button:hover {
+    background: var(--text);
+    color: #101019;
+}
+.control-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(64px, 1fr));
+    gap: 4px;
+}
+.control-grid button {
+    min-height: 44px;
+    padding: 4px 9px;
+    display: grid;
+    place-items: center;
+    align-content: center;
+    line-height: 1.4;
+    touch-action: none;
+    white-space: nowrap;
+}
+.control-grid strong {
+    font-size: 11px;
+    font-weight: 400;
+}
+.control-grid small {
+    font-size: 10px;
+    color: var(--muted);
+}
+.matrix-hint {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    font-size: 9px;
+    color: var(--muted);
+    padding-block: 8px;
+}
+.text-button {
+    justify-self: start;
+    border: 0;
+    padding: 0;
+    background: none;
+    text-decoration: underline;
+}
+dialog {
+    width: min(680px, calc(100% - 24px));
+    max-height: calc(100% - 24px);
+    padding: clamp(16px, 4vw, 28px);
+    border: 1px solid #6c576c;
+    background: #100e19;
+    color: var(--text);
+}
+dialog::backdrop {
+    background: #06050cc7;
+}
+.archive-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: start;
+    gap: 14px;
+    margin-bottom: 18px;
+}
+.archive-heading h2 {
+    font: 800 clamp(1.8rem, 6vw, 3rem) var(--font-display);
+}
+.archive-heading button {
+    min-height: 40px;
+    padding-inline: 10px;
+}
+dialog label,
+dialog input {
+    display: block;
+    font-size: 12px;
+}
+dialog input {
+    margin-block: 5px 6px;
+    padding: 8px 10px;
+    max-width: 100%;
+    color: var(--text);
+    border: 1px solid var(--line);
+    background: #090911;
+}
+dialog input:invalid {
+    border-color: #f1a798;
+}
+#archive-status {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 12px;
+}
+.record-columns {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+    margin-top: 16px;
+}
+.record-columns h3 {
+    font-size: 13px;
+    color: var(--color-hydrogen);
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--line);
+}
+.record-columns ol {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+.record-columns li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    border-bottom: 1px solid var(--line);
+    padding: 8px 0;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+.record-columns li strong {
+    flex: none;
+    font-weight: 400;
+}
+@media (max-width: 720px) {
+    .masthead {
+        flex-wrap: wrap;
+        gap: 10px;
+        padding-block: 12px;
+    }
+    .telemetry {
+        order: 3;
+        width: 100%;
+        justify-content: space-between;
+        border-top: 1px solid var(--line);
+        padding-top: 8px;
+    }
+    .flight-deck {
+        grid-template-columns: 1fr auto;
+        gap: 8px;
+    }
+    .control-grid {
+        grid-column: 1 / -1;
+    }
+    .eyebrow,
+    .arena-top,
+    .alignment {
+        font-size: 9px;
+    }
+    .flight-state,
+    .archive-button {
+        font-size: 11px;
+    }
+    .launch-button {
+        padding: 9px;
+        font-size: 11px;
+    }
+}
+@media (max-width: 460px) {
+    .record-columns {
+        grid-template-columns: 1fr;
+    }
+    .matrix-hint {
+        gap: 3px 8px;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .souloboros-ring {
+        animation: none;
+        transform: translate(-50%, -50%);
+    }
+}

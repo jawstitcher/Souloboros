@@ -1,0 +1,287 @@
+/**
+ * Souloboros entry point: wires the DOM (HUD, controls, flight log dialog)
+ * to the game model and renderer, runs the fixed-step game loop, and saves
+ * finished runs to the /api/records Netlify function.
+ */
+import './style.css';
+import { HUES, FIB, clamp, wrap, scoreFor, createState, gateAt, step } from './game.js';
+import { Renderer } from './renderer.js';
+
+const $ = (id) => document.getElementById(id);
+const renderer = new Renderer($('void-canvas'));
+const arena = $('arena');
+const launchButton = $('launch');
+const recordsDialog = $('records');
+const pilotName = $('pilot-name');
+const saveStatus = $('save-status');
+const archiveStatus = $('archive-status');
+const retrySave = $('retry-save');
+const steerButtons = { In: $('inward'), Out: $('outward') };
+/** Active steering inputs keyed by pointer id or key code. */
+const held = new Map();
+/** Finished runs waiting to be saved. */
+const pendingRuns = [];
+const MATRIX_KEYS = {
+    a: ['complexity', -1], s: ['complexity', 1],
+    q: ['mutation', -1], w: ['mutation', 1],
+    e: ['bias', -1], r: ['bias', 1],
+    d: ['decay', -1], f: ['decay', 1],
+};
+const pad = (value, length = 4) => String(value).padStart(length, '0');
+const STEP = 1 / 120;
+
+let state = createState();
+let phase = 'idle';
+let saving = false;
+let best = null;
+let recordsRequest;
+let ambientTime = 0;
+let collapse = 0;
+let lastFrame;
+let accumulator = 0;
+let shownMatrixColor;
+let resumeAfterDialog = false;
+let shownSteer;
+
+function setText(id, text) {
+    const el = $(id);
+    if (el.textContent !== text) el.textContent = text;
+}
+
+function releaseInputs() {
+    held.clear();
+    lastFrame = undefined;
+    accumulator = 0;
+}
+
+function setPhase(next) {
+    phase = next;
+    releaseInputs();
+    const [label, button, message] = {
+        idle: ['AWAITING LAUNCH', 'Launch orbit', 'Stay between the two rings. Weave through the lit gaps.'],
+        running: ['IN ORBIT', 'Pause', 'Tap or briefly hold to move inward or outward.'],
+        paused: ['ORBIT PAUSED', 'Resume orbit', 'Pick up where you left off.'],
+        lost: ['ORBIT LOST', 'Fly again', state.loss],
+    }[next];
+    setText('flight-state', label);
+    setText('flight-message', message);
+    launchButton.firstChild.textContent = `${button} `;
+}
+
+function toggleRun() {
+    if (phase === 'running') {
+        setPhase('paused');
+        return;
+    }
+    if (phase !== 'paused') {
+        state = createState();
+        ambientTime = 0;
+        collapse = 0;
+        if (!pendingRuns.length) saveStatus.textContent = '';
+    }
+    setPhase('running');
+    arena.focus({ preventScroll: true });
+}
+
+function renderList(id, rows, leaderboard) {
+    $(id).replaceChildren(...rows.map((row, i) => {
+        const li = document.createElement('li');
+        const label = document.createElement('span');
+        const score = document.createElement('strong');
+        label.textContent = leaderboard
+            ? `${pad(i + 1, 2)} / ${row.name}`
+            : `${new Date(row.createdAt).toLocaleDateString()} · ${row.gates} ${row.gates === 1 ? 'gate' : 'gates'}`;
+        score.textContent = pad(row.score);
+        li.append(label, score);
+        return li;
+    }));
+}
+
+function loadRecords() {
+    if (recordsRequest) return recordsRequest;
+    archiveStatus.textContent = 'Reading flight records…';
+    recordsRequest = (async () => {
+        try {
+            const response = await fetch('/api/records', { signal: AbortSignal.timeout(8000) });
+            if (!response.ok) throw new Error('Archive unavailable');
+            const data = await response.json();
+            best = Math.max(best ?? 0, data.best);
+            if (!pilotName.dataset.edited && data.name) pilotName.value = data.name;
+            renderList('leaders', data.leaders, true);
+            renderList('recent', data.recent, false);
+            archiveStatus.textContent = data.leaders.length
+                ? (data.recent.length ? '' : 'No flights recorded on this browser yet.')
+                : 'No recorded flights yet.';
+        } catch {
+            archiveStatus.textContent = 'Could not load flight records. Reopen the log to retry.';
+        } finally {
+            recordsRequest = null;
+        }
+    })();
+    return recordsRequest;
+}
+
+async function savePendingRuns() {
+    if (saving || !pendingRuns.length) return;
+    saving = true;
+    retrySave.hidden = true;
+    saveStatus.textContent = 'Saving flight…';
+    try {
+        if (recordsRequest) await recordsRequest;
+        while (pendingRuns.length) {
+            const response = await fetch('/api/records', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(pendingRuns[0]),
+                signal: AbortSignal.timeout(8000),
+            });
+            if (!response.ok) throw new Error('Could not save flight');
+            pendingRuns.shift();
+        }
+        saveStatus.textContent = 'Flight saved to the archive.';
+        if (recordsRequest) await recordsRequest;
+        loadRecords();
+    } catch {
+        saveStatus.textContent = 'Flight not saved yet.';
+        retrySave.hidden = false;
+    } finally {
+        saving = false;
+    }
+}
+
+function endRun() {
+    setPhase('lost');
+    const durationMs = Math.round(state.time * 1000);
+    best = Math.max(best ?? 0, scoreFor(durationMs, state.gates));
+    const name = pilotName.value.trim();
+    pendingRuns.push({
+        id: crypto.randomUUID(),
+        name: /^[\p{L}\p{N} _-]{1,20}$/u.test(name) ? name : 'Anonymous',
+        gates: state.gates,
+        durationMs,
+    });
+    savePendingRuns();
+}
+
+function cycleHue(direction) {
+    state.playerColor = wrap(state.playerColor + direction, HUES.length);
+}
+
+launchButton.addEventListener('click', toggleRun);
+retrySave.addEventListener('click', savePendingRuns);
+pilotName.addEventListener('input', () => { pilotName.dataset.edited = 'true'; });
+$('hue').addEventListener('click', () => cycleHue(1));
+$('open-records').addEventListener('click', () => {
+    resumeAfterDialog = phase === 'running';
+    if (resumeAfterDialog) setPhase('paused');
+    recordsDialog.showModal();
+    loadRecords();
+});
+recordsDialog.addEventListener('close', () => {
+    if (resumeAfterDialog) {
+        setPhase('running');
+        arena.focus({ preventScroll: true });
+    }
+    resumeAfterDialog = false;
+});
+
+for (const [direction, button] of Object.entries(steerButtons)) {
+    button.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0) return;
+        button.setPointerCapture(event.pointerId);
+        held.set(event.pointerId, direction);
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+        button.addEventListener(type, (event) => held.delete(event.pointerId));
+    }
+}
+
+window.addEventListener('keydown', (event) => {
+    if (recordsDialog.open || event.ctrlKey || event.metaKey || event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (key === 'p' && !event.repeat && ['running', 'paused'].includes(phase)) {
+        toggleRun();
+        return;
+    }
+    const button = event.target.closest?.('button');
+    if (event.code === 'Space' || event.code === 'Enter') {
+        if (button === steerButtons.In || button === steerButtons.Out) {
+            event.preventDefault();
+            held.set(event.code, button === steerButtons.In ? 'In' : 'Out');
+            return;
+        }
+        if (button || event.code === 'Enter') return;
+        if (!event.repeat && phase !== 'running') toggleRun();
+    }
+    if (['Space', 'ArrowUp', 'ArrowDown'].includes(event.code)) {
+        event.preventDefault();
+        held.set(event.code, event.code === 'ArrowDown' ? 'In' : 'Out');
+    }
+    if (['ArrowLeft', 'ArrowRight'].includes(event.code)) {
+        event.preventDefault();
+        if (!event.repeat) cycleHue(event.code === 'ArrowLeft' ? -1 : 1);
+    }
+    const tuning = MATRIX_KEYS[key];
+    if (tuning) state.matrix[tuning[0]] = clamp(state.matrix[tuning[0]] + tuning[1] * 0.03, 0, 1);
+    if (!event.repeat && (key === 'z' || key === 'x')) {
+        state.matrix.colorIndex = wrap(state.matrix.colorIndex + (key === 'x' ? 1 : -1), HUES.length);
+    }
+});
+window.addEventListener('keyup', (event) => held.delete(event.code));
+window.addEventListener('blur', releaseInputs);
+document.addEventListener('visibilitychange', () => {
+    releaseInputs();
+    if (document.hidden && phase === 'running') setPhase('paused');
+});
+
+function frame(now) {
+    const dt = lastFrame === undefined ? 0 : Math.min((now - lastFrame) / 1000, 0.05);
+    lastFrame = now;
+    const directions = new Set(held.values());
+    const steer = Number(directions.has('Out')) - Number(directions.has('In'));
+    if (steer !== shownSteer) {
+        shownSteer = steer;
+        steerButtons.In.setAttribute('aria-pressed', String(steer < 0));
+        steerButtons.Out.setAttribute('aria-pressed', String(steer > 0));
+    }
+
+    if (phase === 'running') {
+        accumulator += dt;
+        while (accumulator >= STEP && phase === 'running') {
+            accumulator -= STEP;
+            step(state, STEP, steer);
+            if (state.loss) endRun();
+        }
+        ambientTime = state.time;
+    } else if (phase === 'idle' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        ambientTime += dt;
+    } else if (phase === 'lost' && state.offset <= -1) {
+        collapse = Math.min(0.94, collapse + dt * 1.8);
+    }
+
+    const { matrix, level } = state;
+    if (shownMatrixColor !== matrix.colorIndex) {
+        shownMatrixColor = matrix.colorIndex;
+        const color = `hsl(${HUES[matrix.colorIndex]}, 70%, 76%)`;
+        document.documentElement.style.setProperty('--color-hydrogen', color);
+        document.documentElement.style.setProperty('--neon-green', color);
+    }
+    setText('score', pad(scoreFor(Math.round(state.time * 1000), state.gates)));
+    setText('best', best === null ? '—' : pad(best));
+    setText('sector', pad(level + 1, 2));
+    setText('pattern', `FIB / ${pad(FIB[level % FIB.length], 3)}`);
+    $('coherence').value = state.coherence;
+    setText('gravity', `${state.gravity.toFixed(2)} G`);
+    const side = gateAt(state.gates).offset > 0 ? 'outer' : 'inner';
+    setText('guidance', phase === 'idle'
+        ? 'First gate: outer gap'
+        : phase === 'lost'
+            ? `${state.gates} gates cleared`
+            : `${Math.abs(state.offset) > 0.79 ? 'Horizon edge · ' : state.playerColor !== matrix.colorIndex ? 'Hue mismatch · ' : ''}Next gate: ${side} gap`);
+    renderer.update(state, ambientTime, collapse);
+    requestAnimationFrame(frame);
+}
+
+setPhase('idle');
+loadRecords();
+requestAnimationFrame(frame);
