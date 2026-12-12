@@ -18,7 +18,7 @@ const pilotName = $('pilot-name');
 const saveStatus = $('save-status');
 const archiveStatus = $('archive-status');
 const retrySave = $('retry-save');
-const steerButtons = { In: $('inward'), Out: $('outward') };
+const steerButtons = { Out: $('outward') };
 const soundButton = $('sound');
 const modeButton = $('mode');
 const classicRenderer = new ClassicRenderer($('void-canvas'));
@@ -78,8 +78,8 @@ function setPhase(next) {
     phase = next;
     releaseInputs();
     const [label, button, message] = {
-        idle: ['AWAITING LAUNCH', 'Launch orbit', 'Stay between the two rings. Fly through each laser gate in its colour.'],
-        running: ['IN ORBIT', 'Pause', 'Steer into the laser bar. Match its colour with ← / →.'],
+        idle: ['AWAITING LAUNCH', 'Launch orbit', 'Hold to rise, let go to fall. Fly through each laser gate in its colour.'],
+        running: ['IN ORBIT', 'Pause', 'Hold to rise, release to sink. Match each gate\'s colour with ← / →.'],
         paused: ['ORBIT PAUSED', 'Resume orbit', 'Pick up where you left off.'],
         lost: ['ORBIT LOST', 'Fly again', state.loss],
     }[next];
@@ -249,6 +249,17 @@ for (const [direction, button] of Object.entries(steerButtons)) {
     }
 }
 
+// The whole arena is the button: press and hold anywhere on it to rise.
+arena.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    if (mode === 'orbit' && phase !== 'running') toggleRun();
+    arena.setPointerCapture(event.pointerId);
+    held.set(event.pointerId, 'Out');
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    arena.addEventListener(type, (event) => held.delete(event.pointerId));
+}
+
 window.addEventListener('keydown', (event) => {
     if (recordsDialog.open || event.ctrlKey || event.metaKey || event.altKey) return;
     const key = event.key.toLowerCase();
@@ -270,17 +281,17 @@ window.addEventListener('keydown', (event) => {
     }
     const button = event.target.closest?.('button');
     if (event.code === 'Space' || event.code === 'Enter') {
-        if (button === steerButtons.In || button === steerButtons.Out) {
+        if (button === steerButtons.Out) {
             event.preventDefault();
-            held.set(event.code, button === steerButtons.In ? 'In' : 'Out');
+            held.set(event.code, 'Out');
             return;
         }
         if (button || event.code === 'Enter') return;
         if (!event.repeat && phase !== 'running') toggleRun();
     }
-    if (['Space', 'ArrowUp', 'ArrowDown'].includes(event.code)) {
+    if (['Space', 'ArrowUp'].includes(event.code)) {
         event.preventDefault();
-        held.set(event.code, event.code === 'ArrowDown' ? 'In' : 'Out');
+        held.set(event.code, 'Out');
     }
     if (['ArrowLeft', 'ArrowRight'].includes(event.code)) {
         event.preventDefault();
@@ -342,7 +353,6 @@ function frame(now) {
     const steer = Number(directions.has('Out')) - Number(directions.has('In'));
     if (steer !== shownSteer) {
         shownSteer = steer;
-        steerButtons.In.setAttribute('aria-pressed', String(steer < 0));
         steerButtons.Out.setAttribute('aria-pressed', String(steer > 0));
     }
 
@@ -397,6 +407,8 @@ function frame(now) {
         : phase === 'lost'
             ? `${state.gates} gates cleared`
             : `${Math.abs(state.offset) > 0.79 ? 'Horizon edge · ' : state.playerColor !== target ? `Switch to ${targetName} · ` : ''}Next gate: ${targetName.toLowerCase()} laser, ${side} half`);
+    // The lettered ring breathes with the serpent: wider as you rise, tighter as you fall.
+    document.documentElement.style.setProperty('--ring-scale', (1 + state.offset * 0.07).toFixed(3));
     renderer.update(state, ambientTime, collapse);
     requestAnimationFrame(frame);
 }

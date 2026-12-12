@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { SPECTRUM, createState, gateAt, gateColor, hitsGate, serpentLength, step } from '../src/game.js';
+import { SPECTRUM, createState, fibonacciRamp, gateAt, gateColor, hitsGate, serpentLength, step } from '../src/game.js';
 import { ARM_COUNTS, galaxyFor } from '../src/galaxy.js';
 import { eyeOpenness } from '../src/eye.js';
 
 const DT = 1 / 120;
 const steerTo = (s) => {
     const target = gateAt(s.gates).offset;
-    return s.offset < target - 0.05 ? 1 : s.offset > target + 0.05 ? -1 : 0;
+    return s.offset < target ? 1 : 0;
 };
 
 describe('gate colours', () => {
@@ -87,6 +87,34 @@ describe('laser gate rules', () => {
         expect(serpentLength(0)).toBe(1);
         expect(serpentLength(1)).toBe(3);
         expect(serpentLength(100)).toBe(25);
+    });
+});
+
+describe('one-button flight', () => {
+    it('rises while held and sinks when released', () => {
+        const state = createState(1);
+        for (let i = 0; i < 30; i++) step(state, DT, 1);
+        const risen = state.offset;
+        expect(risen).toBeGreaterThan(0);
+        for (let i = 0; i < 120; i++) step(state, DT, 0);
+        expect(state.offset).toBeLessThan(risen);
+    });
+
+    it('ramps difficulty along the Fibonacci sequence', () => {
+        const ramps = [0, 2, 4, 6, 8, 20].map(fibonacciRamp);
+        expect(ramps[0]).toBeCloseTo(1.04);
+        for (let i = 1; i < ramps.length; i++) expect(ramps[i]).toBeGreaterThanOrEqual(ramps[i - 1]);
+        expect(ramps.at(-1)).toBeCloseTo(2.36);
+    });
+
+    it('stays playable at full ramp with just one button', () => {
+        const state = createState(9);
+        for (let t = 0; t < 90 && !state.loss; t += DT) {
+            state.playerColor = gateColor(state, state.gates);
+            step(state, DT, steerTo(state));
+        }
+        expect(state.loss).toBe('');
+        expect(state.level).toBeGreaterThanOrEqual(8);
     });
 });
 

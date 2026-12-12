@@ -121,6 +121,7 @@ export class Renderer {
         this.drawMotes(state, dt);
         drawEye(ctx, state, time, now, this.eyeHue);
         this.drawOrbit(orbit, this.eyeHue);
+        this.drawPlayerRing(state, orbit, now);
         this.drawGates(state, orbit, now);
 
         // Keep a short trail of (angle, offset) samples for the serpent body.
@@ -174,6 +175,38 @@ export class Renderer {
             ctx.arc(Math.cos(mote.angle) * mote.radius, Math.sin(mote.angle) * mote.radius, mote.size * (1 + state.gravity), 0, TAU);
             ctx.fill();
         }
+        ctx.restore();
+    }
+
+    /**
+     * The serpent's own ring: a full glowing circle at the serpent's current
+     * radius, so the whole ring visibly expands while the button is held and
+     * contracts as entropy pulls it back in.
+     */
+    drawPlayerRing(state, orbit, now) {
+        const { ctx } = this;
+        const hue = HUES[state.playerColor];
+        const pulse = 0.85 + 0.15 * Math.sin(now * 3);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.beginPath();
+        for (let i = 0; i <= 120; i++) {
+            const theta = (i * TAU) / 120;
+            const { radius, lane } = orbit(theta);
+            const r = radius + state.offset * lane;
+            if (i === 0) ctx.moveTo(Math.cos(theta) * r, Math.sin(theta) * r);
+            else ctx.lineTo(Math.cos(theta) * r, Math.sin(theta) * r);
+        }
+        ctx.closePath();
+        ctx.shadowColor = `hsl(${hue}, 100%, 60%)`;
+        ctx.shadowBlur = 18;
+        ctx.lineWidth = 0.012;
+        ctx.strokeStyle = `hsla(${hue}, 100%, 62%, ${0.32 * pulse})`;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.lineWidth = 0.003;
+        ctx.strokeStyle = `hsla(${hue}, 100%, 85%, ${0.55 * pulse})`;
+        ctx.stroke();
         ctx.restore();
     }
 

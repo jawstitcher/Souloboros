@@ -238,7 +238,7 @@ meter::-moz-meter-bar {
 }
 .control-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(64px, 1fr));
+    grid-template-columns: repeat(2, minmax(64px, 1fr));
     gap: 4px;
 }
 .control-grid button {
@@ -435,11 +435,25 @@ body[data-mode='classic'] .classic-only {
     display: inline;
 }
 body[data-mode='classic'] #launch,
-body[data-mode='classic'] #inward,
 body[data-mode='classic'] #save-status,
 body[data-mode='classic'] #retry-save {
     display: none;
 }
-body[data-mode='classic'] .control-grid {
-    grid-template-columns: repeat(2, minmax(64px, 1fr));
+
+
+/* One-button flight: the arena itself is the button. */
+#arena {
+    cursor: pointer;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+/* The lettered ring scales with the serpent's height in the lane. */
+:root {
+    --ring-scale: 1;
+}
+.souloboros-ring {
+    scale: var(--ring-scale);
+    transition: scale 0.08s linear;
 }

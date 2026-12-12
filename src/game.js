@@ -119,8 +119,26 @@ export function orbitAt(theta, time, matrix, level) {
     return { radius: 0.7 + breathe + ripple, lane: 0.17 - Math.min(level, 8) * 0.004 };
 }
 
+/** Outward acceleration while the button is held (lane units/s²), before the ramp. */
+export const THRUST = 7;
+/** Inward pull of entropy while the button is up, before the ramp. */
+export const PULL = 3.2;
+/** Velocity damping, so the serpent eases rather than slingshots. */
+export const DAMPING = 3.2;
+/** Fibonacci numbers that set how much harder each sector pushes and pulls. */
+export const RAMP_FIB = [1, 1, 2, 3, 5, 8, 13, 21, 34];
+
 /**
- * Advance the run by `dt` seconds. `steer` is -1 (inward), 0 or +1 (outward).
+ * Difficulty multiplier for a sector (every 3 gates): 1 + 4% of the
+ * sector's Fibonacci number, so it barely moves at first and then climbs
+ * (1.04, 1.04, 1.08, 1.12, 1.2, 1.32, 1.52, 1.84, 2.36). Both thrust and pull
+ * scale with it, so the serpent gets twitchier rather than impossible.
+ */
+export const fibonacciRamp = (level) => 1 + 0.04 * RAMP_FIB[Math.min(level, RAMP_FIB.length - 1)];
+
+/**
+ * Advance the run by `dt` seconds. `steer` > 0 means the button is held
+ * (thrust outward); anything else lets entropy pull the serpent inward.
  * Sets `state.loss` to a message when the run ends: falling into the pupil,
  * drifting past the horizon, sweeping past a gate without touching its
  * laser bar, or touching the bar in the wrong colour. Touching the bar
@@ -140,8 +158,10 @@ export function step(state, dt, steer) {
         : 0.22 * Math.exp((1 - state.coherence) * 1.65 + Math.max(0, -state.offset) * 0.45) * (1 + matrix.decay * 1.5);
 
     const speed = 0.69 + matrix.bias * 0.2 + sector * 0.1;
-    const target = steer === 0 ? -0.2 : steer * 1.2;
-    state.velocity += ((target - state.offset) * 19 - state.velocity * 7.8 - state.gravity * 1.6) * dt;
+    // One button: holding thrusts outward, letting go lets entropy pull you in.
+    const ramp = fibonacciRamp(state.level);
+    const accel = steer > 0 ? THRUST * ramp : -(PULL * ramp + state.gravity * 0.8);
+    state.velocity += (accel - state.velocity * DAMPING) * dt;
     state.offset += state.velocity * dt;
     state.angle += speed * dt;
 

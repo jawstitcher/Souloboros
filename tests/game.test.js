@@ -30,7 +30,7 @@ describe('game rules', () => {
         const state = fly(createState(), (s) => {
             s.playerColor = gateColor(s, s.gates);
             const target = gateAt(s.gates).offset;
-            return s.offset < target - 0.05 ? 1 : s.offset > target + 0.05 ? -1 : 0;
+            return s.offset < target ? 1 : 0;
         }, 12);
         expect(state.gates).toBeGreaterThan(2);
     });
