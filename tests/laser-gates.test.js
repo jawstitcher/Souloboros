@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SPECTRUM, createState, gateAt, gateColor, serpentLength, step } from '../src/game.js';
+import { SPECTRUM, createState, gateAt, gateColor, hitsGate, serpentLength, step } from '../src/game.js';
 import { ARM_COUNTS, galaxyFor } from '../src/galaxy.js';
 import { eyeOpenness } from '../src/eye.js';
 
@@ -47,6 +47,12 @@ describe('laser gate rules', () => {
         while (!state.loss) step(state, DT, state.offset > -0.45 ? -1 : 1);
         expect(state.gates).toBe(0);
         expect(state.loss).toBe('You missed the blue gate.');
+    });
+
+    it('counts a glancing hit on the end of the bar', () => {
+        const gate = gateAt(0);
+        expect(hitsGate(gate, gate.offset - gate.span - 0.2)).toBe(true);
+        expect(hitsGate(gate, gate.offset - gate.span - 0.3)).toBe(false);
     });
 
     it('burns the serpent that enters a gate in the wrong colour', () => {

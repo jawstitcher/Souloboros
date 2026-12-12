@@ -95,8 +95,12 @@ export function gateAt(index) {
     };
 }
 
-/** Extra lane width around a laser bar that still counts as a hit. */
-export const HIT_MARGIN = 0.04;
+/**
+ * Extra lane width around a laser bar that still counts as a hit, so any
+ * touch counts: the bar's glow and its end emitters (about 0.1 lane units)
+ * plus the serpent head's own half-width (about 0.15).
+ */
+export const HIT_MARGIN = 0.25;
 
 /** Whether a serpent at lane `offset` hits `gate`'s laser bar. */
 export const hitsGate = (gate, offset) => Math.abs(offset - gate.offset) <= gate.span + HIT_MARGIN;
