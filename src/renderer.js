@@ -1,15 +1,23 @@
 /**
- * Canvas renderer for the arena: scale-patterned backdrop, the Naga eye with
- * its Fibonacci iris, the orbit lane, the gates and the serpent. Drawing works
- * in "orbit units": the canvas is scaled so 1 unit is about half the arena.
+ * Canvas renderer for the arena: scale-patterned backdrop, the Fibonacci
+ * spiral galaxy, drifting motes, the Naga eye (which watches the serpent,
+ * blinks, and glows in the next gate's colour), the orbit lane, the laser
+ * gates and the glowing serpent. Drawing works in "orbit units": the canvas
+ * is scaled so 1 unit is about half the arena.
  */
-import { HUES, FIB, clamp, gateAt, orbitAt } from './game.js';
+import { HUES, gateAt, gateColor, orbitAt } from './game.js';
+import { drawGalaxy, galaxyFor } from './galaxy.js';
+import { drawEye } from './eye.js';
+import { drawSerpent } from './serpent.js';
+import { noise } from './noise.js';
 
 const TAU = Math.PI * 2;
-const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 const hsla = (hue, light, alpha = 1) => `hsla(${hue}, 79%, ${light}%, ${alpha})`;
-/** Deterministic pseudo-random number in [0, 1) for a seed. */
-const noise = (seed) => ((Math.sin(seed * 127.1 + 311.7) * 43758.5453 % 1) + 1) % 1;
+/** Move hue `from` toward `to` along the shorter way round the colour wheel. */
+const approachHue = (from, to, amount) => {
+    const delta = ((to - from + 540) % 360) - 180;
+    return (from + delta * amount + 360) % 360;
+};
 
 export class Renderer {
     constructor(canvas) {
@@ -17,6 +25,21 @@ export class Renderer {
         this.ctx = canvas.getContext('2d');
         this.backdrop = document.createElement('canvas');
         this.history = [];
+        this.clock = undefined;
+        this.eyeHue = HUES[0];
+        this.galaxy = null;
+        this.previousGalaxy = null;
+        this.galaxyFade = 1;
+        this.galaxyKey = '';
+        this.motes = Array.from({ length: 140 }, (_, i) => ({
+            radius: 0.3 + noise(i + 901) * 1.6,
+            angle: noise(i + 77) * TAU,
+            burst: 0,
+            size: 0.003 + noise(i + 5) * 0.006,
+        }));
+        this.flared = false;
+        this.flash = null;
+        this.lastGates = 0;
         this.resize();
         new ResizeObserver(() => this.resize()).observe(canvas);
     }
@@ -74,106 +97,151 @@ export class Renderer {
      * Draw one frame. `time` drives ambient motion; `collapse` (0..1) pulls
      * the serpent into the pupil after a loss.
      */
-    update(state, time, collapse = 0) {
+    update(state, time, collapse = 0, rhythm = null) {
         const { ctx, size, history } = this;
         if (!size) return;
+        const now = performance.now() / 1000;
+        const dt = this.clock === undefined ? 0 : Math.min(now - this.clock, 0.05);
+        this.clock = now;
+
         ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
         ctx.drawImage(this.backdrop, 0, 0, this.width, this.height);
         ctx.save();
         ctx.translate(this.width / 2, this.height / 2);
         ctx.scale(size, size);
 
-        const hue = HUES[state.matrix.colorIndex];
+        const target = gateColor(state, state.gates);
+        const hue = HUES[target];
+        this.eyeHue = approachHue(this.eyeHue, hue, Math.min(1, dt * 4));
         const orbit = (theta) => orbitAt(theta, time, state.matrix, state.level);
-        this.drawEye(state, time, hue);
-        this.drawOrbit(orbit, hue);
-        this.drawGates(state, orbit, hue);
+
+        this.updateGalaxy(state, hue, dt);
+        if (this.previousGalaxy) drawGalaxy(ctx, this.previousGalaxy, now, 1 - this.galaxyFade);
+        drawGalaxy(ctx, this.galaxy, now, this.galaxyFade);
+        this.drawMotes(state, dt);
+        drawEye(ctx, state, time, now, this.eyeHue);
+        this.drawOrbit(orbit, this.eyeHue);
+        if (rhythm) this.drawTargetRing(state, orbit, rhythm);
+        this.drawPlayerRing(state, orbit, now);
+        if (!rhythm) this.drawGates(state, orbit, now);
 
         // Keep a short trail of (angle, offset) samples for the serpent body.
         if (history.length && (state.angle < history.at(-1).angle || state.time === 0)) history.length = 0;
         if (!history.length || state.angle > history.at(-1).angle) history.push({ angle: state.angle, offset: state.offset });
         while (history.length > 2 && history[1].angle < state.angle - 1.95) history.shift();
 
-        this.drawSerpent(state, orbit, collapse);
+        drawSerpent(ctx, state, history, orbit, collapse);
         ctx.restore();
     }
 
-    drawEye(state, time, hue) {
-        const { ctx } = this;
-        const almond = () => {
-            ctx.beginPath();
-            ctx.moveTo(-1.55, 0.1);
-            ctx.bezierCurveTo(-0.83, -0.07, -0.87, -0.73, 0, -0.7);
-            ctx.bezierCurveTo(0.69, -0.75, 1.07, -0.03, 1.55, -0.13);
-            ctx.bezierCurveTo(0.96, 0.06, 0.67, 0.76, 0, 0.7);
-            ctx.bezierCurveTo(-0.79, 0.72, -0.96, 0.22, -1.55, 0.1);
-            ctx.closePath();
-        };
-        const iris = ctx.createRadialGradient(-0.06, -0.05, 0.05, 0, 0, 0.74);
-        iris.addColorStop(0, '#ffe5a0');
-        iris.addColorStop(0.32, '#ad552d');
-        iris.addColorStop(0.63, '#6d263e');
-        iris.addColorStop(0.87, '#2c1528');
-        iris.addColorStop(1, '#120e19');
-
-        ctx.save();
-        almond();
-        ctx.clip();
-        ctx.fillStyle = iris;
-        ctx.fillRect(-1.6, -0.8, 3.2, 1.6);
-        // Iris fibres.
-        for (let i = 0; i < 210; i++) {
-            const a = (i * TAU) / 210;
-            const reach = 0.54 + noise(i + 12) * 0.32;
-            const bend = (noise(i + 571) - 0.5) * 0.26;
-            ctx.beginPath();
-            ctx.moveTo(Math.cos(a) * 0.15, Math.sin(a) * 0.15);
-            ctx.quadraticCurveTo(Math.cos(a + bend) * 0.48, Math.sin(a + bend) * 0.48, Math.cos(a + bend * 0.6) * reach, Math.sin(a + bend * 0.6) * reach);
-            ctx.lineWidth = 0.002 + noise(i) * 0.005;
-            ctx.strokeStyle = hsla(17 + noise(i + 312) * 47, 35 + noise(i + 222) * 38, 0.18 + noise(i + 85) * 0.38);
-            ctx.stroke();
+    /** Swap in a new galaxy whenever the target gate changes, cross-fading from the old one. */
+    updateGalaxy(state, hue, dt) {
+        const index = state.galaxyIndex ?? state.gates;
+        const key = `${state.seed}:${index}`;
+        if (key !== this.galaxyKey) {
+            this.galaxyKey = key;
+            this.previousGalaxy = this.galaxy;
+            this.galaxy = galaxyFor(index, hue, state.seed);
+            this.galaxyFade = this.previousGalaxy ? 0 : 1;
         }
-        // Fibonacci phyllotaxis dots, one pattern per sector.
-        const { matrix } = state;
-        const pattern = state.level % FIB.length;
-        const fib = FIB[pattern];
-        const petals = [0, 3, 5, 8, 13, 21][pattern];
-        const count = fib * Math.round(3 + matrix.complexity * 3);
-        const turn = GOLDEN_ANGLE + matrix.mutation * 0.035 * Math.sin(time * 0.7);
-        for (let i = 0; i < count; i++) {
-            const t = i / count;
-            const a = i * turn + time * 0.12 + (pattern % 2 ? t * 1.2 : -t * 0.4);
-            const petal = petals ? 1 + (0.16 - pattern * 0.014) * Math.cos(a * petals + t * 3 - time * 0.22) : 1;
-            const r = 0.13 + Math.sqrt(t) * (0.33 + matrix.bias * 0.15) * petal;
-            const jitter = Math.sin(i * 23.1 + time * 31) * matrix.decay * 0.05;
-            ctx.fillStyle = hsla(hue, i % 7 === 0 ? 86 : 63, i % 7 === 0 ? 0.78 : 0.48);
+        this.galaxyFade = Math.min(1, this.galaxyFade + dt * 1.6);
+        if (this.galaxyFade >= 1) this.previousGalaxy = null;
+    }
+
+    /**
+     * Dust motes that circle with the galaxy and sink toward the pupil as
+     * gravity rises. When a run is lost they flare outward in a burst.
+     */
+    drawMotes(state, dt) {
+        const { ctx } = this;
+        const direction = this.galaxy?.direction ?? 1;
+        if (state.loss && !this.flared) {
+            this.flared = true;
+            for (const mote of this.motes) mote.burst = 1.5 + Math.random() * 2.5;
+        } else if (!state.loss) {
+            this.flared = false;
+        }
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (const mote of this.motes) {
+            mote.angle += direction * (0.04 + 0.12 / mote.radius) * dt;
+            mote.radius += (mote.burst - state.gravity * 0.35) * dt;
+            mote.burst *= Math.exp(-dt * 2.2);
+            if (mote.radius < 0.18 || mote.radius > 2.2) {
+                mote.radius = mote.radius < 0.18 ? 1.6 + Math.random() * 0.5 : 0.25 + Math.random() * 0.4;
+                mote.angle = Math.random() * TAU;
+            }
+            const hot = mote.burst > 0.2;
+            ctx.fillStyle = hot ? hsla(14, 70, 0.8) : hsla(this.eyeHue, 75, 0.35);
             ctx.beginPath();
-            ctx.arc(Math.cos(a) * r + jitter, Math.sin(a) * r - jitter, (i % 7 === 0 ? 0.008 : 0.004) + 0.035 / fib, 0, TAU);
+            ctx.arc(Math.cos(mote.angle) * mote.radius, Math.sin(mote.angle) * mote.radius, mote.size * (1 + state.gravity), 0, TAU);
             ctx.fill();
         }
         ctx.restore();
+    }
 
-        almond();
-        ctx.lineWidth = 0.013;
-        ctx.strokeStyle = hsla(348, 58, 0.62);
-        ctx.stroke();
-        // Slit pupil.
-        ctx.beginPath();
-        ctx.moveTo(0.025, -0.39);
-        ctx.bezierCurveTo(0.12, -0.18, 0.165, 0.18, -0.018, 0.4);
-        ctx.bezierCurveTo(-0.13, 0.16, -0.13, -0.14, 0.025, -0.39);
-        ctx.fillStyle = '#07060e';
-        ctx.fill();
-        ctx.lineWidth = 0.009;
-        ctx.strokeStyle = hsla(38, 71, 0.7);
-        ctx.stroke();
-        // Catchlight.
+    /**
+     * The ring the player controls: a full glowing circle that expands while
+     * the button is held and contracts as entropy pulls it back in. The
+     * serpent just rides it, leaving a visible pass.
+     */
+    drawPlayerRing(state, orbit, now) {
+        const { ctx } = this;
+        const hue = HUES[state.playerColor];
+        const pulse = 0.85 + 0.15 * Math.sin(now * 3);
         ctx.save();
-        ctx.rotate(-0.5);
+        ctx.globalCompositeOperation = 'lighter';
         ctx.beginPath();
-        ctx.ellipse(-0.2, -0.27, 0.102, 0.025, 0, 0, TAU);
-        ctx.fillStyle = 'rgba(255, 230, 209, 0.47)';
-        ctx.fill();
+        for (let i = 0; i <= 120; i++) {
+            const theta = (i * TAU) / 120;
+            const { radius, lane } = orbit(theta);
+            const r = radius + state.offset * lane;
+            if (i === 0) ctx.moveTo(Math.cos(theta) * r, Math.sin(theta) * r);
+            else ctx.lineTo(Math.cos(theta) * r, Math.sin(theta) * r);
+        }
+        ctx.closePath();
+        ctx.shadowColor = `hsl(${hue}, 100%, 60%)`;
+        ctx.shadowBlur = 24;
+        ctx.lineWidth = 0.022;
+        ctx.strokeStyle = `hsla(${hue}, 100%, 62%, ${0.5 * pulse})`;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.lineWidth = 0.005;
+        ctx.strokeStyle = `hsla(${hue}, 100%, 88%, ${0.85 * pulse})`;
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    /**
+     * Rhythm mode's target: a dashed horizon ring that moves with the music,
+     * thickening on each beat and flashing with the last judgement.
+     */
+    drawTargetRing(state, orbit, rhythm) {
+        const { ctx } = this;
+        const hue = HUES[state.matrix.colorIndex];
+        const flashHue = { perfect: 50, good: hue, miss: 355 }[rhythm.judgement] ?? hue;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.beginPath();
+        for (let i = 0; i <= 120; i++) {
+            const theta = (i * TAU) / 120;
+            const { radius, lane } = orbit(theta);
+            const r = radius + rhythm.target * lane;
+            if (i === 0) ctx.moveTo(Math.cos(theta) * r, Math.sin(theta) * r);
+            else ctx.lineTo(Math.cos(theta) * r, Math.sin(theta) * r);
+        }
+        ctx.closePath();
+        ctx.setLineDash([0.03, 0.02]);
+        ctx.lineDashOffset = -rhythm.beatPhase * 0.05;
+        ctx.lineWidth = 0.008 + 0.03 * rhythm.pulse;
+        ctx.strokeStyle = `hsla(${hue}, 100%, 75%, ${0.35 + 0.5 * rhythm.pulse})`;
+        ctx.stroke();
+        if (rhythm.flash > 0) {
+            ctx.setLineDash([]);
+            ctx.lineWidth = 0.05 * rhythm.flash;
+            ctx.strokeStyle = `hsla(${flashHue}, 100%, 65%, ${0.6 * rhythm.flash})`;
+            ctx.stroke();
+        }
         ctx.restore();
     }
 
@@ -192,7 +260,7 @@ export class Renderer {
         ctx.beginPath();
         trace(-1, true);
         trace(1);
-        ctx.fillStyle = hsla(hue, 54, 0.12);
+        ctx.fillStyle = hsla(hue, 54, 0.1);
         ctx.fill();
         ctx.strokeStyle = hsla(hue, 70, 0.47);
         ctx.lineWidth = 0.004;
@@ -205,115 +273,84 @@ export class Renderer {
         ctx.setLineDash([]);
     }
 
-    /** Current gate and the one after it, with asteroids filling the blocked lane. */
-    drawGates(state, orbit, hue) {
+    /**
+     * Current gate and the one after it. Each gate is a laser bar across one
+     * half of the lane, in its own colour, with emitter nodes at both ends:
+     * the serpent has to fly through the bar.
+     */
+    drawGates(state, orbit, now) {
         const { ctx } = this;
         for (let index = state.gates + 1; index >= state.gates; index--) {
-            const { angle, offset, opening } = gateAt(index);
+            const { angle, offset, span } = gateAt(index);
             const { radius, lane } = orbit(angle);
+            const hue = HUES[gateColor(state, index)];
+            const current = index === state.gates;
+            const at = (x) => radius + lane * x;
+            const flicker = 0.85 + 0.15 * Math.sin(now * 37 + index * 5) * Math.sin(now * 23 + index);
+            const pulse = current ? 1 + 0.25 * Math.sin(now * 6) : 1;
             ctx.save();
             ctx.rotate(angle);
-            ctx.globalAlpha = index === state.gates ? 1 : 0.56;
-            ctx.strokeStyle = hsla(hue, 76, 0.92);
-            ctx.lineWidth = 0.012;
-            ctx.beginPath();
-            ctx.moveTo(radius + lane * (offset - opening), 0);
-            ctx.lineTo(radius + lane * (offset + opening), 0);
-            ctx.stroke();
+            ctx.globalAlpha = current ? 1 : 0.45;
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.lineCap = 'round';
+            ctx.shadowColor = `hsl(${hue}, 100%, 60%)`;
+            ctx.shadowBlur = 24;
+            for (const [width, light, alpha] of [[0.08, 55, 0.22], [0.036, 60, 0.55], [0.013, 94, 1]]) {
+                ctx.beginPath();
+                ctx.moveTo(at(offset - span), 0);
+                ctx.lineTo(at(offset + span), 0);
+                ctx.lineWidth = width * pulse;
+                ctx.strokeStyle = `hsla(${hue}, 100%, ${light}%, ${alpha * flicker})`;
+                ctx.stroke();
+            }
 
-            const blocked = [[-1.06, offset - opening], [offset + opening, 1.06]];
-            for (const [from, to] of blocked) {
-                const rocks = Math.ceil((to - from) * 3);
-                for (let k = 0; k < rocks; k++) {
-                    const seed = index * 17 + k + from * 6;
-                    const cx = radius + lane * (from + ((to - from) * (k + 0.5)) / rocks);
-                    const cy = (noise(seed) - 0.5) * 0.035;
-                    const rx = ((lane * (to - from)) / rocks) * 0.62;
-                    const ry = 0.026 + noise(seed + 12) * 0.031;
-                    ctx.beginPath();
-                    for (let v = 0; v < 8; v++) {
-                        const a = (v * TAU) / 8;
-                        const lump = 0.8 + noise(seed + v) * 0.3;
-                        const x = cx + Math.cos(a) * rx * lump;
-                        const y = cy + Math.sin(a) * ry * lump;
-                        if (v === 0) ctx.moveTo(x, y);
-                        else ctx.lineTo(x, y);
-                    }
-                    ctx.closePath();
-                    ctx.fillStyle = hsla(17 + noise(seed + 2) * 20, 19 + noise(seed + 3) * 13);
-                    ctx.fill();
-                    ctx.lineWidth = 0.005;
-                    ctx.strokeStyle = hsla(25, 73, 0.75);
-                    ctx.stroke();
-                    ctx.beginPath();
-                    ctx.moveTo(cx - rx * 0.6, cy + ry * 0.2);
-                    ctx.lineTo(cx + rx * 0.1, cy - ry * 0.48);
-                    ctx.lineTo(cx + rx * 0.61, cy - ry * 0.15);
-                    ctx.strokeStyle = hsla(35, 72, 0.43);
-                    ctx.stroke();
-                }
+            // Emitter nodes at both ends of the bar.
+            ctx.globalCompositeOperation = 'source-over';
+            for (const x of [offset - span, offset + span]) {
+                const s = 0.024;
+                ctx.save();
+                ctx.translate(at(x), 0);
+                ctx.rotate(Math.PI / 4);
+                ctx.shadowBlur = 14;
+                ctx.fillStyle = '#16131f';
+                ctx.fillRect(-s / 2, -s / 2, s, s);
+                ctx.lineWidth = 0.005;
+                ctx.strokeStyle = `hsl(${hue}, 100%, 72%)`;
+                ctx.strokeRect(-s / 2, -s / 2, s, s);
+                ctx.restore();
             }
             ctx.restore();
         }
+        this.drawHitFlash(state, orbit, now);
     }
 
-    drawSerpent(state, orbit, collapse) {
-        const { ctx, history } = this;
-        const hue = HUES[state.playerColor];
-        const points = [];
-        let cursor = history.length - 1;
-        for (let i = 0; i < 25; i++) {
-            const angle = state.angle - i * 0.064;
-            while (cursor > 0 && history[cursor].angle > angle) cursor--;
-            const a = history[cursor];
-            const b = history[cursor + 1];
-            const t = b ? clamp((angle - a.angle) / (b.angle - a.angle), 0, 1) : 0;
-            const offset = a.offset + ((b?.offset ?? a.offset) - a.offset) * t;
-            const { radius, lane } = orbit(angle);
-            const r = (radius + offset * lane) * (1 - collapse * Math.exp(-i * 0.12));
-            points.push([Math.cos(angle) * r, Math.sin(angle) * r]);
+    /** Burst of light where the serpent last hit a gate. */
+    drawHitFlash(state, orbit, now) {
+        const { ctx } = this;
+        if (state.gates < this.lastGates) this.flash = null;
+        if (state.gates > this.lastGates) {
+            const { angle, offset } = gateAt(state.gates - 1);
+            this.flash = { angle, offset, hue: HUES[gateColor(state, state.gates - 1)], start: now };
         }
-
-        ctx.lineJoin = ctx.lineCap = 'round';
+        this.lastGates = state.gates;
+        if (!this.flash) return;
+        const t = (now - this.flash.start) / 0.5;
+        if (t > 1) {
+            this.flash = null;
+            return;
+        }
+        const { radius, lane } = orbit(this.flash.angle);
+        const r = radius + lane * this.flash.offset;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.translate(Math.cos(this.flash.angle) * r, Math.sin(this.flash.angle) * r);
+        const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 0.04 + t * 0.22);
+        glow.addColorStop(0, `hsla(${this.flash.hue}, 100%, 85%, ${0.9 * (1 - t)})`);
+        glow.addColorStop(1, `hsla(${this.flash.hue}, 100%, 60%, 0)`);
+        ctx.fillStyle = glow;
         ctx.beginPath();
-        ctx.moveTo(...points[0]);
-        points.slice(1).forEach((p) => ctx.lineTo(...p));
-        ctx.lineWidth = 0.058;
-        ctx.strokeStyle = hsla(hue, 48, 0.22);
-        ctx.stroke();
-        ctx.lineWidth = 0.033;
-        ctx.strokeStyle = hsla(hue, 21);
-        ctx.stroke();
-        ctx.lineWidth = 0.008;
-        ctx.strokeStyle = hsla(hue, 75);
-        ctx.stroke();
-
-        for (let i = points.length - 1; i >= 0; i--) {
-            const [x, y] = points[i];
-            const toward = i > 0 ? points[i - 1] : points[1];
-            const s = i ? 0.022 - i * 0.00055 : 0.039;
-            ctx.save();
-            ctx.translate(x, y);
-            ctx.rotate(Math.atan2(toward[1] - y, toward[0] - x) + (i === 0 ? Math.PI : 0));
-            ctx.beginPath();
-            ctx.moveTo(s * 1.38, 0);
-            ctx.lineTo(0, -s);
-            ctx.lineTo(-s, 0);
-            ctx.lineTo(0, s);
-            ctx.closePath();
-            ctx.fillStyle = hsla(hue, i ? (i % 2 ? 41 : 62) : 83);
-            ctx.fill();
-            ctx.lineWidth = 0.003;
-            ctx.strokeStyle = hsla(hue, 87, 0.84);
-            ctx.stroke();
-            ctx.fillStyle = '#131222';
-            if (i === 0) {
-                ctx.fillRect(s * 0.26, -s * 0.49, 0.009, 0.009);
-                ctx.fillRect(s * 0.26, s * 0.27, 0.009, 0.009);
-            } else {
-                ctx.fillRect(-s * 0.18, -s * 0.23, s * 0.41, s * 0.46);
-            }
-            ctx.restore();
-        }
+        ctx.arc(0, 0, 0.04 + t * 0.22, 0, TAU);
+        ctx.fill();
+        ctx.restore();
     }
 }
