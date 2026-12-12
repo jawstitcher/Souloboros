@@ -101,6 +101,12 @@ export function gateAt(index) {
  * plus the serpent head's own half-width (about 0.15).
  */
 export const HIT_MARGIN = 0.25;
+/**
+ * Half the arc (radians) over which the serpent's head overlaps a gate: the
+ * head's nose reaches the bar this far before the head's centre does, and its
+ * tail is still on it this far after.
+ */
+export const HIT_ANGLE = 0.09;
 
 /** Whether a serpent at lane `offset` hits `gate`'s laser bar. */
 export const hitsGate = (gate, offset) => Math.abs(offset - gate.offset) <= gate.span + HIT_MARGIN;
@@ -116,9 +122,9 @@ export function orbitAt(theta, time, matrix, level) {
 /**
  * Advance the run by `dt` seconds. `steer` is -1 (inward), 0 or +1 (outward).
  * Sets `state.loss` to a message when the run ends: falling into the pupil,
- * drifting past the horizon, or, as the head crosses a gate, missing its
- * laser bar or hitting it in the wrong colour. Hitting the bar in its own
- * colour clears the gate.
+ * drifting past the horizon, sweeping past a gate without touching its
+ * laser bar, or touching the bar in the wrong colour. Touching the bar
+ * anywhere in its own colour, while the head overlaps the gate, clears it.
  */
 export function step(state, dt, steer) {
     if (state.loss) return;
@@ -142,17 +148,20 @@ export function step(state, dt, steer) {
     const gate = gateAt(state.gates);
     if (state.offset <= -1) state.loss = 'The pupil pulled you in.';
     else if (state.offset >= 1) state.loss = 'You drifted beyond the horizon.';
-    else if (state.angle >= gate.angle) {
+    else if (state.angle >= gate.angle - HIT_ANGLE) {
+        // The head overlaps the gate's angle: any touch of the bar in this window is a hit.
         const laser = SPECTRUM[matrix.colorIndex].name.toLowerCase();
-        if (!hitsGate(gate, state.offset)) {
+        if (hitsGate(gate, state.offset)) {
+            if (state.playerColor !== matrix.colorIndex) {
+                const soul = SPECTRUM[state.playerColor].name.toLowerCase();
+                state.loss = `The ${laser} gate burned your ${soul} soul.`;
+            } else {
+                state.gates += 1;
+                state.level = Math.floor(state.gates / 3);
+                matrix.colorIndex = gateColor(state, state.gates);
+            }
+        } else if (state.angle > gate.angle + HIT_ANGLE) {
             state.loss = `You missed the ${laser} gate.`;
-        } else if (state.playerColor !== matrix.colorIndex) {
-            const soul = SPECTRUM[state.playerColor].name.toLowerCase();
-            state.loss = `The ${laser} gate burned your ${soul} soul.`;
-        } else {
-            state.gates += 1;
-            state.level = Math.floor(state.gates / 3);
-            matrix.colorIndex = gateColor(state, state.gates);
         }
     }
 }

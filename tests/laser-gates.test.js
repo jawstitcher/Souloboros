@@ -55,6 +55,16 @@ describe('laser gate rules', () => {
         expect(hitsGate(gate, gate.offset - gate.span - 0.3)).toBe(false);
     });
 
+    it('counts the nose of the head clipping the bar before the head centre reaches it', () => {
+        const state = createState(3);
+        const gate = gateAt(0);
+        state.angle = gate.angle - 0.08;
+        state.offset = gate.offset - gate.span - 0.2;
+        step(state, 1 / 120, 0);
+        expect(state.loss).toBe('');
+        expect(state.gates).toBe(1);
+    });
+
     it('burns the serpent that enters a gate in the wrong colour', () => {
         const state = createState(3);
         while (!state.loss && state.gates < 1) step(state, DT, steerTo(state));
